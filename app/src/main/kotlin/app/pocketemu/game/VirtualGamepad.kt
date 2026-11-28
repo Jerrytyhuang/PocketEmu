@@ -67,10 +67,11 @@ private val padPressed = Color(0xAA808080)
 private val padStroke = Color(0xB0FFFFFF)
 
 /**
- * 直向：放在畫面下方的控制區。橫向：疊在遊戲畫面左右兩側（中間留空給觸控螢幕）。
+ * 直向 / Flex 模式：放在遊戲畫面下方的控制區（[overlay] = false）。
+ * 橫向 / 封面螢幕：疊在遊戲畫面上（[overlay] = true），Select/Start 移到角落，中間留給觸控螢幕。
  */
 @Composable
-fun VirtualGamepad(layout: PadLayout, input: PadInput, landscape: Boolean, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+fun VirtualGamepad(layout: PadLayout, input: PadInput, overlay: Boolean, onMenu: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(12.dp)) {
         // 肩鍵
         if (layout.hasLR) {
@@ -114,7 +115,7 @@ fun VirtualGamepad(layout: PadLayout, input: PadInput, landscape: Boolean, onMen
                 contentAlignment = Alignment.Center,
             ) { Text("☰", color = Color.White, fontSize = 16.sp) }
         }
-        if (landscape) {
+        if (overlay) {
             Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(12.dp)) { menu(); select() }
             Box(Modifier.align(Alignment.BottomEnd)) { start() }
         } else {

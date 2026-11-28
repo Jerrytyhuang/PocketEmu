@@ -200,6 +200,10 @@ class GLRetroView(
         LibretroDroid.setAudioEnabled(!value && audioEnabled)
     }
 
+    /** 每幀模擬耗時（奈秒），在 GL 執行緒呼叫 */
+    @Volatile var frameTimeListener: ((Long) -> Unit)? = null
+    @Volatile private var firstFrameEmitted = false
+
     /** 遊戲是否已載入完成（之前呼叫 serialize* 會存取到空指標） */
     val isReady: Boolean get() = isGameLoaded && isEmulationReady
 
@@ -342,9 +346,16 @@ class GLRetroView(
     inner class Renderer : GLSurfaceView.Renderer {
         override fun onDrawFrame(gl: GL10) = catchExceptions {
             if (isEmulationReady) {
+                val start = System.nanoTime()
                 LibretroDroid.step(this@GLRetroView)
-                lifecycle?.coroutineScope?.launch {
-                    retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
+                // PocketEmu：每幀耗時回報（在 GL 執行緒呼叫），用於 ADPF 效能提示
+                frameTimeListener?.invoke(System.nanoTime() - start)
+                // PocketEmu：原本每幀都 launch 一個 coroutine 發送事件；改為只發第一幀，減少主執行緒負擔
+                if (!firstFrameEmitted) {
+                    firstFrameEmitted = true
+                    lifecycle?.coroutineScope?.launch {
+                        retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
+                    }
                 }
             }
         }

@@ -45,6 +45,16 @@ class GpuTest {
         assertEquals(DriverChoice.Turnip(TurnipTarget.A8XX, Channel.EXPERIMENTAL), r.optional)
     }
 
+    /** Galaxy Z Flip 各代的建議（Flip5：8 Gen 2 / Adreno 740；Flip6：8 Gen 3 / Adreno 750；Flip7：Exynos 2500 / Xclipse 950） */
+    @Test fun galaxyZFlipGenerations() {
+        val flip5 = DriverRecommender.recommend(info("Adreno (TM) 740"), GameSystem.N3DS)
+        assertEquals(DriverChoice.Turnip(TurnipTarget.A7XX, Channel.STABLE), flip5.driver)
+        val flip6 = DriverRecommender.recommend(info("Adreno (TM) 750"), GameSystem.N3DS)
+        assertEquals(DriverChoice.Turnip(TurnipTarget.A7XX, Channel.STABLE), flip6.driver)
+        val flip7 = DriverRecommender.recommend(info("Samsung Xclipse 950"), GameSystem.N3DS)
+        assertEquals(GraphicsApi.VULKAN, flip7.api); assertEquals(DriverChoice.System, flip7.driver)
+    }
+
     @Test fun oldAdrenoUsesGles() {
         val r = DriverRecommender.recommend(info("Adreno (TM) 540"), GameSystem.N3DS)
         assertEquals(GraphicsApi.OPENGL_ES, r.api); assertEquals(DriverChoice.System, r.driver)

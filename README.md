@@ -47,6 +47,16 @@ POCKETEMU_LIVE=1 ./gradlew :core:test --tests '*LiveNetworkTest*'
 
 # 建置 APK（需要 Android SDK 35、NDK 27.0.12077973、CMake 3.22.1）
 ./gradlew :app:assembleDebug
+
+# 簽章的 release 版（明顯比 debug 版流暢）
+./gradlew :app:assembleRelease
+```
+
+release 簽章金鑰不放在 repo 裡：預設讀取 `~/.android/pocketemu-signing.properties`
+（`storeFile`、`storePassword`、`keyAlias`、`keyPassword`），也可用環境變數 `POCKETEMU_SIGNING` 指定。
+**之後的更新必須用同一把金鑰簽章**，否則無法覆蓋安裝（要先解除安裝，會清掉 App 內部資料）。
+
+```bash
 ```
 
 沒有 Android SDK 時，`settings.gradle.kts` 會自動略過 `:app`。
@@ -72,6 +82,20 @@ saves/<系統>/<遊戲鍵>.sav (+ .bak1~3)   states/<系統>/<遊戲鍵>/slotN.s
 cheats/<系統>/   drivers/   backups/   3ds/（Azahar user dir）
 ```
 寫入流程是「先寫 .tmp → 輪替舊檔 → 改名」，中途閃退不會毀掉存檔；還原 ZIP 時也會先保留被覆蓋的檔案，並防止 zip slip。
+
+## Galaxy Z Flip 最佳化
+
+| 情境 | 行為 |
+|---|---|
+| Flex 模式（半摺疊） | 用 Jetpack WindowManager 偵測摺痕：遊戲畫面在摺痕上方、手把在下方，像掌機一樣 |
+| 完全攤開（22:9） | 手把區高度封頂 420dp，多出的空間給遊戲畫面；遊戲畫面避開頂端前鏡頭挖孔 |
+| 封面螢幕 | 遊戲全畫面，手把縮小 72% 疊在上面，Select/Start/選單移到角落 |
+| 封面 ↔ 主螢幕切換 | Activity 不重建，遊戲畫面（GL surface）不會中斷 |
+| 120Hz 螢幕 | 遊戲時切到 60Hz 模式，讓 LibretroDroid 走垂直同步（120Hz 下會改用軟體計時，畫面易抖、較耗電） |
+| 效能 | ADPF 效能提示：每幀回報模擬耗時給系統排程器，維持穩定時脈 |
+| GPU | Flip5（Adreno 740 + One UI）→ One UI 專用 Turnip；Flip6（Adreno 750）→ Turnip；Flip7（Xclipse 950）→ 系統 Vulkan |
+
+版面計算在 `core/layout/GameLayout.kt`（純 Kotlin，有單元測試）。
 
 ## 遊戲內功能
 

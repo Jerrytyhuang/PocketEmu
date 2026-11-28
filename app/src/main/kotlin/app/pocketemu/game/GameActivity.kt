@@ -2,7 +2,6 @@ package app.pocketemu.game
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -16,11 +15,24 @@ import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import app.pocketemu.core.layout.GameLayoutCalculator
+import app.pocketemu.core.layout.Hinge
+import app.pocketemu.core.layout.PxRect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.scale
@@ -79,6 +90,11 @@ class GameActivity : ComponentActivity() {
     }
 
     private var phase by mutableStateOf<Phase>(Phase.Loading("準備中…"))
+    /** 摺疊螢幕的摺痕（Galaxy Z Flip 半摺疊時用 Flex 模式版面） */
+    private var hinge by mutableStateOf<Hinge?>(null)
+    private var targetRefresh: Float? = null
+    private var debugForceHalfOpened = false
+    private val frameHint by lazy { FrameHint(applicationContext) }
     private var retroView: GLRetroView? = null
     private lateinit var session: GameSession
 
@@ -129,6 +145,26 @@ class GameActivity : ComponentActivity() {
             override fun onPause(owner: LifecycleOwner) { retroView?.let(session::syncSaves) }
         })
 
+        // 測試用：部分模擬器映像不會回報半摺疊狀態；只有 debug 版接受這個開關
+        debugForceHalfOpened = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+            intent.getBooleanExtra("pocketemu.debug.halfOpened", false)
+        targetRefresh = RefreshRateTuning.request60Hz(this)
+        // 摺疊狀態（Flex 模式）：半摺疊時遊戲在摺痕上方、手把在下方
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WindowInfoTracker.getOrCreate(this@GameActivity).windowLayoutInfo(this@GameActivity).collect { info ->
+                    android.util.Log.i("PocketEmu", "摺疊狀態：${info.displayFeatures}")
+                    hinge = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()?.let { f ->
+                        Hinge(
+                            PxRect(f.bounds.left, f.bounds.top, f.bounds.right, f.bounds.bottom),
+                            horizontal = f.orientation == FoldingFeature.Orientation.HORIZONTAL,
+                            halfOpened = f.state == FoldingFeature.State.HALF_OPENED || debugForceHalfOpened,
+                        )
+                    }
+                }
+            }
+        }
+
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { GameScreen() } }
 
         lifecycleScope.launch {
@@ -140,6 +176,7 @@ class GameActivity : ComponentActivity() {
                 phase = Phase.Failed(e.message ?: e.toString())
                 return@launch
             }
+            targetRefresh?.let { RefreshRateTuning.await(this@GameActivity, it) }
             startCore(data)
         }
     }
@@ -149,6 +186,7 @@ class GameActivity : ComponentActivity() {
             isFocusable = true
             isFocusableInTouchMode = true
         }
+        view.frameTimeListener = frameHint::report
         retroView = view
         lifecycle.addObserver(view)
         phase = Phase.Running
@@ -272,6 +310,7 @@ class GameActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy() // GLRetroView 在 ON_DESTROY 釋放核心
+        frameHint.close()
         if (::session.isInitialized) session.close()
     }
 
@@ -279,24 +318,28 @@ class GameActivity : ComponentActivity() {
 
     @Composable
     private fun GameScreen() {
-        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            // 遊戲畫面：永遠在同一個呼叫位置，旋轉時只改 modifier，不會重建 GL surface
+        val density = LocalDensity.current
+        val cutoutTop = WindowInsets.displayCutout.getTop(density)
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val spec = GameLayoutCalculator.compute(constraints.maxWidth, constraints.maxHeight, density.density, hinge, cutoutTop)
+            fun Modifier.place(r: PxRect) = this
+                .offset { IntOffset(r.left, r.top) }
+                .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+
+            // 遊戲畫面：永遠在同一個呼叫位置，旋轉 / 摺疊時只改位置與大小，不會重建 GL surface
             retroView?.takeIf { phase !is Phase.Failed }?.let { view ->
-                AndroidView(
-                    factory = { view },
-                    modifier = if (landscape) Modifier.fillMaxSize()
-                    else Modifier.fillMaxWidth().fillMaxHeight(0.55f).align(Alignment.TopCenter),
-                )
+                AndroidView(factory = { view }, modifier = Modifier.place(spec.game))
             }
 
             if (phase == Phase.Running) {
                 val layout = PadLayout.forSystem(session.identity.system)
-                VirtualGamepad(
-                    layout, padInput, landscape, onMenu = ::openMenu,
-                    modifier = if (landscape) Modifier.fillMaxSize()
-                    else Modifier.fillMaxWidth().fillMaxHeight(0.45f).align(Alignment.BottomCenter),
-                )
+                // 外層用原本的 density 定位；封面螢幕等小畫面在內層以縮小的 density 繪製手把（所有 dp 尺寸等比例縮小）。
+                // 注意 size() 的 dp 會以所在節點的 density 換算，所以不能把 place() 放進縮放後的環境裡
+                Box(Modifier.place(spec.pad)) {
+                    CompositionLocalProvider(LocalDensity provides Density(density.density * spec.padScale, density.fontScale)) {
+                        VirtualGamepad(layout, padInput, overlay = spec.padOverlay, onMenu = ::openMenu, modifier = Modifier.fillMaxSize())
+                    }
+                }
                 if (menuOpen) GameMenu(this@GameActivity, session, retroView!!)
             }
 
