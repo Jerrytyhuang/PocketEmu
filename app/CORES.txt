@@ -1,0 +1,8 @@
+libretro 官方 buildbot 的 Android arm64 核心（2026-11-28 下載，建置日 2026-11-27）
+https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/
+
+libmgba_libretro_android.so       mGBA        MPL-2.0            https://github.com/libretro/mgba
+libmelondsds_libretro_android.so  melonDS DS  GPL-3.0            https://github.com/JesseTG/melonds-ds
+libcitra_libretro_android.so      Citra       GPL-2.0-or-later   https://github.com/libretro/citra
+
+依 GPL 要求，對應原始碼可在上列網址取得。更新核心：重新下載並覆蓋同名檔案。

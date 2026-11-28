@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原創圖示：直立掌機輪廓 + 十字鍵 + 兩顆按鈕（108dp 畫布，安全區 66dp） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 機身 -->
+    <path android:fillColor="#F2F4F7"
+        android:pathData="M38,26h32a6,6 0,0 1,6 6v44a6,6 0,0 1,-6 6H38a6,6 0,0 1,-6 -6V32a6,6 0,0 1,6 -6z"/>
+    <!-- 螢幕 -->
+    <path android:fillColor="#4FC3A1"
+        android:pathData="M39,32h30a2,2 0,0 1,2 2v18a2,2 0,0 1,-2 2H39a2,2 0,0 1,-2 -2V34a2,2 0,0 1,2 -2z"/>
+    <!-- 十字鍵 -->
+    <path android:fillColor="#1E3A5F"
+        android:pathData="M43,61h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/>
+    <!-- 按鈕 -->
+    <path android:fillColor="#E5484D" android:pathData="M66,64m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0"/>
+    <path android:fillColor="#E5484D" android:pathData="M60,70m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0"/>
+</vector>

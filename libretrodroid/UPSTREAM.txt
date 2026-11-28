@@ -1,0 +1,1 @@
+upstream: https://github.com/Swordfish90/LibretroDroid tag 0.14.0 (8835c3098514390a271e36983957f7bb5f40abf1); oboe b15f5e3; libretro-common b0c348e
