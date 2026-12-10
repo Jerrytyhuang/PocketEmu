@@ -55,8 +55,15 @@ jobs:
         shell: bash
         run: |
           APP=pc/build/compose/binaries/main/app/PocketEmu
-          ls "$APP" "$APP/app/resources/cores" || true
-          "$APP/runtime/bin/java.exe" -cp "$APP/app/*" -Dcompose.application.resources.dir="$APP/app/resources" app.pocketemu.pc.MainKt --smoke "$RUNNER_TEMP/test.nds" 300
+          ls "$APP/app/resources/cores"
+          # PocketEmu.exe 是視窗程式沒有主控台，結果寫到 POCKETEMU_SMOKE_LOG
+          export POCKETEMU_SMOKE_LOG="$RUNNER_TEMP/packaged-smoke.txt"
+          set +e
+          "$APP/PocketEmu.exe" --smoke "$RUNNER_TEMP/test.nds" 300
+          code=$?
+          set -e
+          cat "$POCKETEMU_SMOKE_LOG" || true
+          exit $code
 
       - uses: actions/upload-artifact@v4
         with:
