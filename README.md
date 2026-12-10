@@ -2,6 +2,8 @@
 
 Android 用的 GB / GBC / GBA / NDS / 3DS 模擬器前端（GPLv3）。
 
+> **Mac 版**：`mac` 分支的 [`mac/`](mac/) 是 Swift / SwiftUI 寫的 macOS 版（mGBA、melonDS DS 內建，3DS 交給 Azahar），存檔資料夾與 Android 版互通。說明見 [mac/README.md](mac/README.md)。
+
 | 主機 | 核心 | 整合方式 |
 |---|---|---|
 | GB / GBC / GBA | [mGBA](https://github.com/libretro/mgba)（MPL-2.0） | 內建（libretro，打包在 APK） |

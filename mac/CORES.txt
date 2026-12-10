@@ -1,0 +1,10 @@
+libretro 官方 buildbot 的 macOS 核心（建置 .app 時由 scripts/fetch-cores.sh 下載）
+https://buildbot.libretro.com/nightly/apple/osx/<x86_64|arm64>/latest/
+
+mgba_libretro.dylib       mGBA        MPL-2.0            https://github.com/libretro/mgba
+melondsds_libretro.dylib  melonDS DS  GPL-3.0            https://github.com/JesseTG/melonds-ds
+
+3DS 使用外部 App Azahar（GPL-2.0-or-later，https://github.com/azahar-emu/azahar），
+由 PocketEmu 從官方 GitHub Releases 下載安裝，不隨 PocketEmu 散布。
+
+依 GPL 要求，對應原始碼可在上列網址取得。

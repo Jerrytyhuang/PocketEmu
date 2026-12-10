@@ -35,7 +35,8 @@ public enum SearchFilter: Sendable, Equatable {
     case increasedBy(Int64), decreasedBy(Int64)
 }
 
-public struct SearchHit: Hashable, Sendable {
+public struct SearchHit: Hashable, Sendable, Identifiable {
+    public var id: Int { offset }
     public let offset: Int
     public let consoleAddress: Int64
     public let value: Int64
