@@ -21,6 +21,7 @@ import app.pocketemu.core.storage.writeBytes
 import app.pocketemu.core.storage.writeText
 import app.pocketemu.pc.CoreLocator
 import app.pocketemu.pc.Platform
+import app.pocketemu.pc.libretro.CoreOptions
 import app.pocketemu.pc.libretro.LibretroCore
 import app.pocketemu.pc.libretro.LibretroException
 import app.pocketemu.pc.libretro.Retro
@@ -92,7 +93,6 @@ class GameSession(
     @Volatile var keyboardButtons = 0
     private var toastSeq = 0
 
-    var ndsInterpreterForCheats = false; private set
     val coreVersionTag: String get() = "${descriptor.id}@${core?.coreVersion ?: "?"}"
     val memoryRegion: MemoryRegion get() = MemoryRegion.defaultsFor(identity.system).first()
 
@@ -120,7 +120,6 @@ class GameSession(
             val lib = CoreLocator.find(descriptor)
                 ?: throw LibretroException("找不到核心 ${CoreLocator.fileName(descriptor)}（請先執行 gradlew :pc:fetchCores）")
             val coreDir = Platform.coreDataDir(identity.system)
-            ndsInterpreterForCheats = identity.system == GameSystem.NDS && loadCheats().any { it.enabled && it.format != CheatFormat.MEMORY_PATCH }
             val c = LibretroCore(lib, File(coreDir, "system"), File(coreDir, "saves"), coreOptions())
             c.onVideo = { f ->
                 latestFrame.set(f)
@@ -262,22 +261,7 @@ class GameSession(
 
     // ---------- 選項 ----------
 
-    private fun coreOptions(): Map<String, String> = when (identity.system) {
-        GameSystem.NDS -> mapOf(
-            "melonds_touch_mode" to "touch",
-            // JIT 的 fastmem 會註冊自己的 SIGSEGV / 例外處理程式，和 JVM 的訊號處理衝突（整個 JVM 卡死），
-            // 所以 PC 版一律使用直譯器
-            "melonds_jit_enable" to "disabled",
-            "melonds_threaded_renderer" to "enabled",
-            "melonds_render_mode" to "software",
-            "melonds_screen_layout1" to ndsLayout.value,
-            "melonds_number_of_screen_layouts" to "1",
-            "melonds_show_current_layout" to "disabled",
-            "melonds_mic_input" to "silence",
-            "melonds_show_cursor" to "timeout",
-        )
-        else -> mapOf("mgba_skip_bios" to "ON", "mgba_sgb_borders" to "OFF")
-    }
+    private fun coreOptions(): Map<String, String> = CoreOptions.forSystem(identity.system, ndsLayout.value)
 
     fun changeNdsLayout(layout: NdsLayout) {
         ndsLayout = layout
@@ -339,8 +323,6 @@ class GameSession(
         runCatching {
             tree.writeText(cheatPath, if (identity.system == GameSystem.N3DS) GatewayFormat.write(cheats) else ChtFormat.write(cheats))
         }.onFailure { show("金手指存檔失敗：${it.message}") }
-        val needInterpreter = identity.system == GameSystem.NDS && cheats.any { it.enabled && it.format != CheatFormat.MEMORY_PATCH }
-        if (needInterpreter && !ndsInterpreterForCheats) show("NDS 金手指需要重新開啟遊戲才會生效（會改用直譯器執行）")
         post { applyCheatsNow(cheats) }
     }
 

@@ -155,9 +155,6 @@ fun CheatsDialog(s: GameSession, onClose: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Text(status, style = MaterialTheme.typography.bodySmall)
             }
-            if (s.identity.system == GameSystem.NDS) {
-                Text("NDS 金手指啟用後需要重新開啟遊戲（會改用直譯器執行，速度較慢）。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             HorizontalDivider()
             if (cheats.isEmpty()) Text("還沒有金手指。按「自動搜尋」從 libretro-database 下載，或在「記憶體搜尋」中自己找。", color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.weight(1f)) {

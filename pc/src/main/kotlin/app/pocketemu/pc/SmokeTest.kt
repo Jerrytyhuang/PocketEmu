@@ -2,6 +2,7 @@ package app.pocketemu.pc
 
 import app.pocketemu.core.rom.FileRomSource
 import app.pocketemu.core.rom.GameIdentifier
+import app.pocketemu.pc.libretro.CoreOptions
 import app.pocketemu.pc.libretro.LibretroCore
 import app.pocketemu.pc.libretro.Retro
 import java.io.File
@@ -25,7 +26,7 @@ object SmokeTest {
         }
         val tmp = Files.createTempDirectory("pocketemu-smoke").toFile()
         try {
-            val core = LibretroCore(lib, File(tmp, "system"), File(tmp, "saves"), emptyMap())
+            val core = LibretroCore(lib, File(tmp, "system"), File(tmp, "saves"), CoreOptions.forSystem(id.system))
             var videoFrames = 0; var samples = 0L; var w = 0; var h = 0; var nonBlack = 0
             core.onVideo = { f ->
                 videoFrames++; w = f.width; h = f.height
