@@ -8,7 +8,7 @@ Android 用的 GB / GBC / GBA / NDS / 3DS 模擬器前端（GPLv3）。
 |---|---|---|
 | Android | [Releases](https://github.com/Jerrytyhuang/PocketEmu/releases/latest)（APK） | 本分支（`main`） |
 | macOS（Swift / SwiftUI，Universal） | [PocketEmu for Mac 0.1.0](https://github.com/Jerrytyhuang/PocketEmu/releases/tag/mac-v0.1.0) | [`mac` 分支](https://github.com/Jerrytyhuang/PocketEmu/tree/mac/mac)，說明見 [mac/README.md](https://github.com/Jerrytyhuang/PocketEmu/blob/mac/mac/README.md) |
-| Windows | 開發中 | `pc` 分支 |
+| Windows / Linux（Kotlin / Compose Desktop） | 開發中（[GitHub Actions](https://github.com/Jerrytyhuang/PocketEmu/actions/workflows/pc.yml) 產出安裝檔） | [`pc` 分支](https://github.com/Jerrytyhuang/PocketEmu/tree/pc/pc)，說明見 [pc/README.md](https://github.com/Jerrytyhuang/PocketEmu/blob/pc/pc/README.md) |
 
 Mac 版內建 mGBA 與 melonDS DS，3DS 交給 macOS 版 Azahar；存檔資料夾結構與 Android 版相同，可以互相複製或同步。
 

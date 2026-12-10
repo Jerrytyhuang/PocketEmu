@@ -9,9 +9,13 @@ lifecycle = "2.8.7"
 documentfile = "1.0.1"
 coreKtx = "1.15.0"
 window = "1.3.0"
+composeMultiplatform = "1.7.3"
+jna = "5.19.1"
+jamepad = "2.30.0.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
@@ -29,7 +33,11 @@ compose-material-icons = { module = "androidx.compose.material:material-icons-co
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+jamepad = { module = "com.badlogicgames.jamepad:jamepad", version.ref = "jamepad" }
+
 [plugins]
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
