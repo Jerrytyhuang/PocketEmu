@@ -113,6 +113,16 @@ private struct CoreSettings: View {
                     }
                 }
             }
+            Section("3DS 執行方式") {
+                Picker("3DS 遊戲", selection: Binding(get: { N3dsMode.current }, set: { N3dsMode.current = $0; model.objectWillChange.send() })) {
+                    ForEach(N3dsMode.allCases) { Text($0.label).tag($0) }
+                }
+                Text("內建：直接在 PocketEmu 視窗裡玩，存檔放在存檔資料夾的 3ds/builtin/（可同步、備份）。macOS 的 OpenGL 版本不夠新（Azahar 需要 4.3），目前只能用軟體渲染，速度很慢，僅供嘗試。\n外部：交給 Azahar App（Metal / MoltenVK），速度快很多。加密的遊戲需要把 aes_keys.txt 放到 3ds/builtin/Azahar/sysdata/。")
+                    .font(.callout).foregroundStyle(.secondary)
+                if CoreDescriptor.azaharBuiltin.libraryURL == nil {
+                    Text("找不到內建 3DS 核心（azahar_libretro.dylib），會改用外部 Azahar。").font(.callout).foregroundStyle(.red)
+                }
+            }
             Section("3DS：Azahar（外部 App）") {
                 LabeledContent("狀態") {
                     Text(model.azahar.installedURL?.path ?? "未安裝").foregroundStyle(.secondary)

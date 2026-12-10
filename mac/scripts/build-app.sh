@@ -22,7 +22,7 @@ fi
 if [ $UNIVERSAL = 1 ]; then ARCHS=(arm64 x86_64); else ARCHS=("$(uname -m)"); fi
 
 for A in "${ARCHS[@]}"; do
-    [ -f "Cores/$A/mgba_libretro.dylib" ] || scripts/fetch-cores.sh "$A"
+    [ -f "Cores/$A/mgba_libretro.dylib" ] && [ -f "Cores/$A/azahar_libretro.dylib" ] || scripts/fetch-cores.sh "$A"
 done
 
 echo "編譯（release，${ARCHS[*]}）…"

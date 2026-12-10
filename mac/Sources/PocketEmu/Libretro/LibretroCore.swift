@@ -135,6 +135,8 @@ final class LibretroCore {
     private var gameData: Data?
 
     let input = InputState()
+    /// 沒有類比輸入時由十字鍵產生左類比（3DS 的 circle pad，鍵盤玩家用）
+    var dpadDrivesAnalog = false
     /// 每幀的影像（在模擬執行緒上呼叫）
     var onVideo: ((VideoFrame) -> Void)?
     /// 交錯的 16-bit 立體聲樣本（在模擬執行緒上呼叫）
@@ -529,7 +531,13 @@ final class LibretroCore {
             return (b >> id) & 1 != 0 ? 1 : 0
         case RETRO_DEVICE_ANALOG:
             guard index == UInt32(RETRO_DEVICE_INDEX_ANALOG_LEFT) else { return 0 }
-            let a = input.analog
+            var a = input.analog
+            if dpadDrivesAnalog && a.x == 0 && a.y == 0 {
+                let b = input.buttons
+                func on(_ btn: RetroButton) -> Bool { b & (1 << btn.rawValue) != 0 }
+                a.x = on(.left) ? -32767 : on(.right) ? 32767 : 0
+                a.y = on(.up) ? -32767 : on(.down) ? 32767 : 0
+            }
             return id == UInt32(RETRO_DEVICE_ID_ANALOG_X) ? a.x : a.y
         case RETRO_DEVICE_POINTER:
             let p = input.pointer

@@ -34,8 +34,8 @@ extension RetroButton {
         }
     }
 
-    /// 設定畫面顯示的按鈕（GB/GBA/NDS 用得到的）
-    static let configurable: [RetroButton] = [.up, .down, .left, .right, .a, .b, .x, .y, .l, .r, .start, .select]
+    /// 設定畫面顯示的按鈕（L2 / R2 是 3DS 的 ZL / ZR）
+    static let configurable: [RetroButton] = [.up, .down, .left, .right, .a, .b, .x, .y, .l, .r, .l2, .r2, .start, .select]
 }
 
 enum KeyMap {
@@ -50,6 +50,8 @@ enum KeyMap {
         UInt16(kVK_ANSI_A): .y,
         UInt16(kVK_ANSI_Q): .l,
         UInt16(kVK_ANSI_W): .r,
+        UInt16(kVK_ANSI_E): .l2,
+        UInt16(kVK_ANSI_R): .r2,
         UInt16(kVK_Return): .start,
         UInt16(kVK_RightShift): .select,
         UInt16(kVK_Delete): .select,

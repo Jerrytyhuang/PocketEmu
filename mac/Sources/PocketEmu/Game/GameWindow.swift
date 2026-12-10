@@ -80,6 +80,11 @@ struct GameScreen: View {
                                 ForEach(NdsLayout.allCases) { Text($0.label).tag($0) }
                             }
                         }
+                        if session.identity.system == .n3ds {
+                            Picker("3DS 版面", selection: $session.n3dsLayout) {
+                                ForEach(N3dsLayout.allCases) { Text($0.label).tag($0) }
+                            }
+                        }
                         Divider()
                         Button("截圖") { session.saveScreenshot() }
                         Button("立即寫入遊戲內存檔") { session.syncSaves(); session.show("已寫入存檔") }

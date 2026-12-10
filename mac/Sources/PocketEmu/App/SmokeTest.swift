@@ -15,12 +15,12 @@ enum SmokeTest {
             let rom = try FileRomSource(url: url)
             guard let id = GameIdentifier.identify(rom) else { print("✘ 無法辨識 ROM"); return 1 }
             print("遊戲：\(id.system.displayName)「\(id.internalTitle)」key=\(id.storageKey) header=\(id.headerValid)")
-            let desc = CoreDescriptor.core(for: id.system)
+            let desc = id.system == .n3ds ? CoreDescriptor.azaharBuiltin : CoreDescriptor.core(for: id.system)
             guard let lib = desc.libraryURL else { print("✘ 找不到核心 \(desc.libraryName ?? desc.displayName)"); return 1 }
 
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("pocketemu-smoke-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: tmp) }
-            let core = try LibretroCore(url: lib, systemDirectory: tmp.appendingPathComponent("system"), saveDirectory: tmp.appendingPathComponent("saves"), options: [:])
+            let core = try LibretroCore(url: lib, systemDirectory: tmp.appendingPathComponent("system"), saveDirectory: tmp.appendingPathComponent("saves"), options: GameSession.coreOptions(for: id.system))
             var videoFrames = 0, samples = 0, size = (0, 0), nonBlack = 0
             core.onVideo = { f in
                 videoFrames += 1
@@ -39,7 +39,8 @@ enum SmokeTest {
             print("音訊：\(samples) frames @ \(Int(core.avInfo.timing.sample_rate)) Hz")
             print(String(format: "速度：%.1f× 實機（%.2f 秒）", speed, elapsed))
 
-            var ok = videoFrames == frames && samples > 0
+            // 3DS 自製軟體不一定有聲音
+            var ok = videoFrames == frames && (samples > 0 || id.system == .n3ds)
             if let state = core.serialize() {
                 core.runFrame()
                 let restored = core.unserialize(state)

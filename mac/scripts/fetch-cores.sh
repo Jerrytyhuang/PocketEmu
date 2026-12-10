@@ -21,5 +21,10 @@ BUILDBOT="https://buildbot.libretro.com/nightly/apple/osx/$ARCH/latest"
 fetch mgba      "$BUILDBOT/mgba_libretro.dylib.zip"
 fetch melondsds "$BUILDBOT/melondsds_libretro.dylib.zip"
 
+# 3DS：Azahar 官方 libretro 核心（GitHub Releases，buildbot 沒有 macOS 版）
+AZ_URL="$(curl -fsSL -H "Accept: application/vnd.github+json" https://api.github.com/repos/azahar-emu/azahar/releases/latest \
+    | /usr/bin/python3 -I -c 'import json,sys; a=sys.argv[1]; print(next(x["browser_download_url"] for x in json.load(sys.stdin)["assets"] if x["name"].startswith("azahar-libretro-macos-"+a+"-") and x["name"].endswith(".zip")))' "$ARCH")"
+fetch azahar "$AZ_URL"
+
 date "+%Y-%m-%d" > "$DEST/FETCHED"
 ls -la "$DEST"

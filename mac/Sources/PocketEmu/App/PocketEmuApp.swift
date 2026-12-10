@@ -14,9 +14,14 @@ struct Main {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var model: AppModel?
+    var model: AppModel? { didSet { openPending() } }
+    private var launched = false
+    /// 從 Finder 開檔冷啟動時，open 事件會比 App 啟動完成（與 SwiftUI 設定 model）更早到
+    private var pendingURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        launched = true
+        defer { openPending() }
         // swift run 啟動時不是 .app，要手動變成一般 App 才有選單列與 Dock 圖示
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -30,9 +35,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let u = urls.first else { return }
-        MainActor.assumeIsolated {
-            if model?.play(url: u) != nil { NotificationCenter.default.post(name: .openGameWindow, object: nil) }
+        pendingURLs.append(contentsOf: urls)
+        openPending()
+    }
+
+    /// 等 App 啟動完成、model 就緒後才開始遊戲；在啟動途中初始化 AVAudioEngine 會卡住主執行緒
+    private func openPending() {
+        guard launched, let model, let u = pendingURLs.first else { return }
+        pendingURLs.removeAll()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if model.play(url: u) { NotificationCenter.default.post(name: .openGameWindow, object: nil) }
+            }
         }
     }
 }

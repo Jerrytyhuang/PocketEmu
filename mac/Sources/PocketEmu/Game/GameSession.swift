@@ -66,6 +66,24 @@ enum NdsLayout: String, CaseIterable, Identifiable {
     }
 }
 
+/// 3DS 畫面版面（Azahar 的 citra_layout_option）
+enum N3dsLayout: String, CaseIterable, Identifiable {
+    case standard = "default"
+    case sideBySide = "side_by_side"
+    case largeScreen = "large_screen"
+    case singleScreen = "single_screen"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .standard: "上下"
+        case .sideBySide: "左右"
+        case .largeScreen: "大小畫面"
+        case .singleScreen: "單一畫面"
+        }
+    }
+}
+
 /// 一次遊玩的所有狀態：ROM、核心、存檔同步、即時存檔、金手指（對應 Android 版 GameSession）
 @MainActor
 final class GameSession: ObservableObject, Identifiable {
@@ -92,6 +110,13 @@ final class GameSession: ObservableObject, Identifiable {
     @Published var toast: String?
     @Published private(set) var aspectRatio: CGFloat = 1
     @Published var ndsLayout: NdsLayout = .topBottom { didSet { applyNdsLayout() } }
+    @Published var n3dsLayout: N3dsLayout = N3dsLayout(rawValue: UserDefaults.standard.string(forKey: "n3dsLayout") ?? "") ?? .standard {
+        didSet {
+            UserDefaults.standard.set(n3dsLayout.rawValue, forKey: "n3dsLayout")
+            let v = n3dsLayout.rawValue
+            if let core { thread?.async { core.setOption("citra_layout_option", v) } }
+        }
+    }
     @Published var volume: Float = 1 { didSet { audio?.volume = volume } }
 
     @Published var cheats: [Cheat] = []
@@ -129,12 +154,21 @@ final class GameSession: ObservableObject, Identifiable {
             // melonDS 在 JIT 模式下不會執行 Action Replay，有啟用金手指時改用直譯器（與 Android 版相同）
             ndsInterpreterForCheats = identity.system == .nds && cheats.contains { $0.enabled && $0.format != .memoryPatch }
 
+            // 3DS 內建核心：存檔目錄指到使用者資料夾的 3ds/builtin/（Azahar 會在裡面建立 Azahar/ 使用者資料夾，
+            // 3DS 存檔、金手指、sysdata 都在那裡），和 Android 版內建 3DS 的位置相同，可一起同步與備份
+            var saveDir = support.appendingPathComponent("saves")
+            if identity.system == .n3ds {
+                saveDir = try tree.url(StorageLayout.builtin3ds)
+                syncBuiltin3dsCheats(userDir: saveDir.appendingPathComponent("Azahar"))
+            }
             let core = try LibretroCore(
                 url: libURL,
                 systemDirectory: support.appendingPathComponent("system"),
-                saveDirectory: support.appendingPathComponent("saves"),
+                saveDirectory: saveDir,
                 options: coreOptions()
             )
+            // 鍵盤沒有類比搖桿：3DS 的十字鍵同時推動 circle pad
+            core.dpadDrivesAnalog = identity.system == .n3ds
             try core.loadGame(at: romURL)
             if let sram, !sram.isEmpty { core.writeSaveRam(sram) }
             applyCheatsOnCore(core)
@@ -209,11 +243,16 @@ final class GameSession: ObservableObject, Identifiable {
     // MARK: 核心選項
 
     private func coreOptions() -> [String: String] {
-        switch identity.system {
+        Self.coreOptions(for: identity.system, ndsLayout: ndsLayout, n3dsLayout: n3dsLayout, ndsInterpreter: ndsInterpreterForCheats)
+    }
+
+    /// 各主機的核心選項（遊戲與 --smoke 自我測試共用）
+    nonisolated static func coreOptions(for system: GameSystem, ndsLayout: NdsLayout = .topBottom, n3dsLayout: N3dsLayout = .standard, ndsInterpreter: Bool = false) -> [String: String] {
+        switch system {
         case .nds:
             return [
                 "melonds_touch_mode": "touch",
-                "melonds_jit_enable": ndsInterpreterForCheats ? "disabled" : "enabled",
+                "melonds_jit_enable": ndsInterpreter ? "disabled" : "enabled",
                 "melonds_threaded_renderer": "enabled",
                 "melonds_render_mode": "software",
                 "melonds_screen_layout1": ndsLayout.rawValue,
@@ -225,8 +264,30 @@ final class GameSession: ObservableObject, Identifiable {
         case .gb, .gbc, .gba:
             return ["mgba_skip_bios": "ON", "mgba_sgb_borders": "OFF"]
         case .n3ds:
-            return [:]
+            return [
+                "citra_graphics_api": "Software",
+                "citra_use_cpu_jit": "enabled",
+                "citra_is_new_3ds": "New 3DS",
+                "citra_layout_option": n3dsLayout.rawValue,
+                "citra_swap_screen": "Top",
+                "citra_enable_mouse_touchscreen": "enabled",
+                "citra_enable_touch_touchscreen": "enabled",
+                "citra_enable_touch_pointer_timeout": "disabled",
+                "citra_use_libretro_save_path": "LibRetro Default",
+                "citra_use_virtual_sd": "enabled",
+                "citra_analog_function": "c_stick",
+                "citra_input_type": "none",
+                "citra_render_3d": "off",
+            ]
         }
+    }
+
+    /// PocketEmu 的 3ds/cheats/<TitleID>.txt → 內建 Azahar 的 cheats/（Gateway 格式，啟動時讀取）
+    private func syncBuiltin3dsCheats(userDir: URL) {
+        guard let titleId = identity.titleId, let data = try? tree.readBytes(StorageLayout.cheatFile(identity)) else { return }
+        let dir = userDir.appendingPathComponent("cheats")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? Data(data).write(to: dir.appendingPathComponent("\(titleId).txt"))
     }
 
     private func applyNdsLayout() {

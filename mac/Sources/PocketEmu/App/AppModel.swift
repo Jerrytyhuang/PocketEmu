@@ -82,7 +82,9 @@ final class AppModel: ObservableObject {
     init() {
         let d = UserDefaults.standard
         romFolders = (d.stringArray(forKey: "romFolders") ?? []).map { URL(fileURLWithPath: $0) }
-        let root = d.string(forKey: "storageRoot").map { URL(fileURLWithPath: $0) } ?? AppPaths.defaultStorageRoot
+        // 開發測試用：POCKETEMU_STORAGE 環境變數可以暫時指定存檔資料夾
+        let root = ProcessInfo.processInfo.environment["POCKETEMU_STORAGE"].map { URL(fileURLWithPath: $0) }
+            ?? d.string(forKey: "storageRoot").map { URL(fileURLWithPath: $0) } ?? AppPaths.defaultStorageRoot
         storageRoot = root
         tree = StorageTree(root: root)
         setupTree()
@@ -168,19 +170,21 @@ final class AppModel: ObservableObject {
         play(url: u)
     }
 
-    func play(url: URL) {
+    /// 回傳 true 表示要開遊戲視窗
+    @discardableResult
+    func play(url: URL) -> Bool {
         guard let id = identities.identify(url) else {
             alert = "無法辨識這個檔案：\(url.lastPathComponent)"
-            return
+            return false
         }
         identities.save()
-        play(GameEntry(url: url, identity: id))
+        return play(GameEntry(url: url, identity: id))
     }
 
     /// 回傳 true 表示要開遊戲視窗（3DS 交給外部 App）
     @discardableResult
     func play(_ game: GameEntry) -> Bool {
-        if game.identity.system == .n3ds {
+        if game.identity.system == .n3ds && CoreDescriptor.core(for: .n3ds).backend == .externalApp {
             azahar.launch(rom: game.url, identity: game.identity, tree: tree) { [weak self] err in
                 if let err { self?.alert = err }
             }

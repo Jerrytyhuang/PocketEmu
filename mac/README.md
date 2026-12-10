@@ -6,7 +6,12 @@ PocketEmu 的 macOS 版：用 Swift / SwiftUI 寫的 GB / GBC / GBA / NDS / 3DS 
 |---|---|---|
 | GB / GBC / GBA | [mGBA](https://github.com/libretro/mgba)（MPL-2.0） | 內建（libretro .dylib，打包在 .app） |
 | NDS | [melonDS DS](https://github.com/JesseTG/melonds-ds)（GPLv3，內建開源 BIOS） | 內建（libretro .dylib，打包在 .app） |
-| 3DS | [Azahar](https://github.com/azahar-emu/azahar)（GPLv2+） | 外部 App：App 內一鍵下載安裝，遊戲庫直接帶 ROM 開啟 |
+| 3DS（建議） | [Azahar](https://github.com/azahar-emu/azahar)（GPLv2+） | 外部 App：App 內一鍵下載安裝，遊戲庫直接帶 ROM 開啟 |
+| 3DS（實驗性） | Azahar libretro 核心（GPLv2+） | 內建（軟體渲染，在設定中切換；速度很慢） |
+
+內建 3DS 只能用軟體渲染：Azahar 的 OpenGL 渲染器需要 OpenGL 4.3，macOS 只到 4.1；
+要流暢執行需要實作 libretro 的 Vulkan 硬體渲染（MoltenVK），列在待辦。
+內建 3DS 的資料（3DS 存檔、SD 卡、`sysdata/aes_keys.txt`、金手指）放在存檔資料夾的 `3ds/builtin/Azahar/`。
 
 ## 與 Android 版共用
 
@@ -31,7 +36,8 @@ PocketEmu 的 macOS 版：用 Swift / SwiftUI 寫的 GB / GBC / GBA / NDS / 3DS 
 | 十字鍵 | 方向鍵 | L / R | Q / W |
 | A / B | X / Z | Start | Return |
 | X / Y | S / A | Select | 右 Shift、Delete |
-| 快轉（按住） | Tab | 暫停 | ⌘P |
+| ZL / ZR（3DS） | E / R | 快轉（按住） | Tab |
+| 暫停 | ⌘P | | |
 | 存到槽 N | ⇧⌘N | 讀取槽 N | ⌘N |
 
 ## 專案結構
@@ -81,6 +87,7 @@ scripts/build-app.sh
 
 ## 待辦
 
-- NDS 的 OpenGL 渲染器與 3DS 內建核心（Azahar libretro 有 macOS 版，需要實作 libretro 硬體渲染 / OpenGL context）
+- 內建 3DS 的 Vulkan 硬體渲染（libretro Vulkan 介面 + MoltenVK + CAMetalLayer），讓內建 3DS 達到可玩的速度
+- NDS 的 OpenGL 渲染器（高解析度 3D）
 - 公證（需要 Apple Developer ID；目前是 ad-hoc 簽章，別台 Mac 第一次開啟要右鍵 →「打開」）
 - App 圖示
