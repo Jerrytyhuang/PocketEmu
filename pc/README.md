@@ -8,7 +8,11 @@ PocketEmu 的 PC 版（主要支援 Windows，也能在 Linux 執行）：Kotlin
 |---|---|---|
 | GB / GBC / GBA | [mGBA](https://github.com/libretro/mgba)（MPL-2.0） | 內建（libretro .dll，用 JNA 載入） |
 | NDS | [melonDS DS](https://github.com/JesseTG/melonds-ds)（GPLv3，內建開源 BIOS） | 內建（libretro .dll，用 JNA 載入） |
-| 3DS | [Azahar](https://github.com/azahar-emu/azahar)（GPLv2+） | 外部程式：App 內一鍵下載可攜版，遊戲庫直接帶 ROM 開啟 |
+| 3DS（建議） | [Azahar](https://github.com/azahar-emu/azahar)（GPLv2+） | 外部程式：App 內一鍵下載可攜版，遊戲庫直接帶 ROM 開啟 |
+| 3DS（實驗性） | Azahar libretro 核心（GPLv2+） | 內建（軟體渲染，在設定中切換；速度很慢） |
+
+內建 3DS 目前只用軟體渲染（Azahar 的 OpenGL 渲染需要前端提供 OpenGL 4.3 context，列在待辦）。
+資料（3DS 存檔、SD 卡、`sysdata/aes_keys.txt`、金手指）放在存檔資料夾的 `3ds/builtin/Azahar/`，與 Android / Mac 版相同。
 
 ## 與 Android / Mac 版共用
 
@@ -36,6 +40,7 @@ PocketEmu 的 PC 版（主要支援 Windows，也能在 Linux 執行）：Kotlin
 | 快轉（按住） | Tab | 暫停 | Ctrl+P |
 | 存到槽 N | Shift+F1–F9 | 讀取槽 N | F1–F9 |
 | 截圖 | F12 | 重新開始 | Ctrl+R |
+| ZL / ZR（3DS） | E / R | | |
 
 ## 專案結構
 
@@ -58,6 +63,8 @@ JVM 會刻意觸發 SIGSEGV（Windows 是存取違規）來做安全點、null �
 （給 JIT fastmem 用），而那個處理程式會讀取 thread_local 的 `NDS::Current`——在 JVM 自己的執行緒上是 null，結果整個 JVM 卡死。
 PC 版在 macOS / Linux 會於呼叫核心後恢復 JVM 的訊號處理程式，在 Windows 則修補核心 DLL 的匯入表，讓
 `AddVectoredExceptionHandler` 不生效。代價是不能使用 JIT（fastmem 需要那個處理程式），所以 NDS 一律用直譯器執行。
+Azahar 的 dynarmic 也有 fastmem 處理程式，但它會把不屬於自己的錯誤正確轉交給 JVM，所以不套用 NativeGuards
+（自我測試的壓力測試會驗證這點）。
 
 ## 建置
 
@@ -88,6 +95,6 @@ GitHub Actions（[`.github/workflows/pc.yml`](../.github/workflows/pc.yml)）會
 
 ## 待辦
 
-- 3DS 內建核心（Azahar libretro 有 Windows 版，需要實作 libretro 硬體渲染 / OpenGL context）
+- 內建 3DS 的 OpenGL 硬體渲染（libretro HW render + OpenGL 4.3 context，例如 LWJGL），讓內建 3DS 達到可玩的速度
 - 程式碼簽章（未簽章的安裝檔第一次執行時 SmartScreen 會警告）
 - App 圖示

@@ -19,7 +19,7 @@ object SmokeTest {
         val rom = File(path)
         val id = FileRomSource(rom).use { GameIdentifier.identify(it) } ?: run { println("✘ 無法辨識 ROM"); return 1 }
         println("遊戲：${id.system.displayName}「${id.internalTitle}」key=${id.storageKey} header=${id.headerValid}")
-        val desc = CoreLocator.coreFor(id.system)
+        val desc = if (id.system == app.pocketemu.core.model.GameSystem.N3DS) CoreLocator.AZAHAR_BUILTIN else CoreLocator.coreFor(id.system)
         val lib = CoreLocator.find(desc) ?: run {
             println("✘ 找不到核心 ${CoreLocator.fileName(desc) ?: desc.displayName}（搜尋：${CoreLocator.searchDirs().joinToString()}）")
             return 1
@@ -59,7 +59,8 @@ object SmokeTest {
             println("影像：$videoFrames 幀，${w}×$h，非黑像素 $nonBlack")
             println("音訊：$samples frames @ ${core.avInfo.sampleRate.toInt()} Hz")
             println("速度：%.1f× 實機（%.2f 秒）".format(frames / core.avInfo.fps / elapsed, elapsed))
-            var ok = videoFrames == frames && samples > 0
+            // 3DS 自製軟體不一定有聲音
+            var ok = videoFrames == frames && (samples > 0 || id.system == app.pocketemu.core.model.GameSystem.N3DS)
             val state = core.serialize()
             if (state != null) {
                 core.runFrame()

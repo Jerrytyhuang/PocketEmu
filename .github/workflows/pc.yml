@@ -43,6 +43,14 @@ jobs:
         shell: bash
         run: ./gradlew :pc:run --no-daemon -q --args="--smoke $RUNNER_TEMP/test.nds 600"
 
+      # 內建 3DS（Azahar libretro，軟體渲染）：用開源自製軟體 ftpd 測試，並驗證 dynarmic 與 JVM 的例外處理共存
+      - name: 自我測試（3DS）
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ftpd.3dsx" https://github.com/mtheall/ftpd/releases/download/v3.2.1/ftpd.3dsx
+          ./gradlew :pc:run --no-daemon -q --args="--smoke $RUNNER_TEMP/ftpd.3dsx 120"
+
       - name: 打包（MSI、EXE、免安裝版）
         run: ./gradlew :pc:packageMsi :pc:packageExe :pc:createDistributable --no-daemon
 

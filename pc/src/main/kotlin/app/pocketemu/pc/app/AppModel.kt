@@ -168,7 +168,7 @@ class AppModel {
     }
 
     fun play(game: GameEntry) {
-        if (game.identity.system == GameSystem.N3DS) {
+        if (game.identity.system == GameSystem.N3DS && app.pocketemu.pc.CoreLocator.coreFor(GameSystem.N3DS).backend == app.pocketemu.core.emulation.CoreBackend.EXTERNAL_APP) {
             azahar.launch(game.file, game.identity, tree) { err -> if (err != null) alert = err }
             return
         }

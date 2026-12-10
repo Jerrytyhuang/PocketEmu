@@ -1,5 +1,6 @@
 package app.pocketemu.pc
 
+import app.pocketemu.core.emulation.CoreBackend
 import app.pocketemu.core.emulation.CoreDescriptor
 import app.pocketemu.core.emulation.CoreRegistry
 import app.pocketemu.core.model.GameSystem
@@ -58,9 +59,16 @@ object Platform {
 
 /** 找出內建 libretro 核心的檔案 */
 object CoreLocator {
+    /** 3DS 內建：Azahar 官方 libretro 核心（軟體渲染，實驗性） */
+    val AZAHAR_BUILTIN = CoreDescriptor(
+        "azahar-libretro", "Azahar（內建）", CoreBackend.LIBRETRO, setOf(GameSystem.N3DS),
+        "azahar_libretro", "GPL-2.0-or-later", "https://github.com/azahar-emu/azahar",
+    )
+
     fun fileName(desc: CoreDescriptor): String? = when (desc.id) {
         CoreRegistry.MGBA.id -> "mgba_libretro.${Platform.libExtension}"
         CoreRegistry.MELONDS_DS.id -> "melondsds_libretro.${Platform.libExtension}"
+        AZAHAR_BUILTIN.id -> "azahar_libretro.${Platform.libExtension}"
         else -> null
     }
 
@@ -86,6 +94,19 @@ object CoreLocator {
     fun coreFor(system: GameSystem): CoreDescriptor = when (system) {
         GameSystem.GB, GameSystem.GBC, GameSystem.GBA -> CoreRegistry.MGBA
         GameSystem.NDS -> CoreRegistry.MELONDS_DS
-        GameSystem.N3DS -> CoreRegistry.AZAHAR
+        GameSystem.N3DS -> if (N3dsMode.current == N3dsMode.BUILTIN && find(AZAHAR_BUILTIN) != null) AZAHAR_BUILTIN else CoreRegistry.AZAHAR
+    }
+}
+
+/** 3DS 的執行方式：App 內建（軟體渲染，很慢）或外部 Azahar（建議） */
+enum class N3dsMode(val label: String) {
+    EXTERNAL("外部 Azahar（建議）"),
+    BUILTIN("App 內建（實驗性：軟體渲染，很慢）");
+
+    companion object {
+        private val prefs = java.util.prefs.Preferences.userRoot().node("app/pocketemu/pc")
+        var current: N3dsMode
+            get() = runCatching { valueOf(prefs.get("n3dsMode", EXTERNAL.name)) }.getOrDefault(EXTERNAL)
+            set(v) { prefs.put("n3dsMode", v.name) }
     }
 }

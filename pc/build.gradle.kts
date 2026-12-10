@@ -87,7 +87,7 @@ val fetchCores by tasks.registering {
     val (platform, base, ext) = hostPlatform()
     val dest = layout.projectDirectory.dir("resources/$platform/cores").asFile
     outputs.dir(dest)
-    onlyIf { !File(dest, "mgba_libretro.$ext").exists() || project.hasProperty("refreshCores") }
+    onlyIf { !File(dest, "mgba_libretro.$ext").exists() || !File(dest, "azahar_libretro.$ext").exists() || project.hasProperty("refreshCores") }
     doLast {
         dest.mkdirs()
         for (core in listOf("mgba", "melondsds")) {
@@ -98,6 +98,28 @@ val fetchCores by tasks.registering {
                     val e = zip.nextEntry ?: break
                     val name = e.name.substringAfterLast('/')
                     if (!e.isDirectory && name.endsWith(".$ext")) File(dest, name).outputStream().use { zip.copyTo(it) }
+                }
+            }
+        }
+        // 3DS：Azahar 官方 libretro 核心（GitHub Releases）
+        val azPlatform = when {
+            ext == "dll" -> "windows-x86_64"
+            ext == "dylib" -> if (platform.endsWith("arm64")) "macos-arm64" else "macos-x86_64"
+            else -> "linux-x86_64"
+        }
+        val release = URI("https://api.github.com/repos/azahar-emu/azahar/releases/latest").toURL().openConnection().apply {
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "PocketEmu-build")
+        }.getInputStream().bufferedReader().readText()
+        val azUrl = Regex(""""browser_download_url"\s*:\s*"([^"]*azahar-libretro-$azPlatform-[^"]*\.zip)"""").find(release)?.groupValues?.get(1)
+        if (azUrl == null) logger.warn("找不到 Azahar libretro（$azPlatform），略過內建 3DS")
+        else {
+            logger.lifecycle("下載 $azUrl")
+            ZipInputStream(URI(azUrl).toURL().openStream()).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    val name = e.name.substringAfterLast('/')
+                    if (!e.isDirectory && name == "azahar_libretro.$ext") File(dest, name).outputStream().use { zip.copyTo(it) }
                 }
             }
         }

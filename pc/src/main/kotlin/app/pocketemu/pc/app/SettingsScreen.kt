@@ -110,14 +110,14 @@ fun SettingsScreen(model: AppModel) {
         }
 
         Section("核心") {
-            for (d in listOf(CoreRegistry.MGBA, CoreRegistry.MELONDS_DS)) {
+            for (d in listOf(CoreRegistry.MGBA, CoreRegistry.MELONDS_DS, CoreLocator.AZAHAR_BUILTIN)) {
                 val f = CoreLocator.find(d)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${d.displayName}（${d.license}）", Modifier.weight(1f))
                     Text(if (f != null) "已內建" else "找不到 ${CoreLocator.fileName(d)}", color = if (f != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
                 }
             }
-            Hint("GB / GBC / GBA 使用 mGBA，NDS 使用 melonDS DS（內建開源 BIOS）。")
+            Hint("GB / GBC / GBA 使用 mGBA，NDS 使用 melonDS DS（內建開源 BIOS），3DS 內建模式使用 Azahar libretro。")
         }
 
         AzaharSection(model)
@@ -129,7 +129,20 @@ private fun AzaharSection(model: AppModel) {
     val az = model.azahar
     val installed = remember(az.revision) { az.installed }
     val scope = rememberCoroutineScope()
+    var mode by remember { mutableStateOf(app.pocketemu.pc.N3dsMode.current) }
+    val builtinFound = remember { CoreLocator.find(CoreLocator.AZAHAR_BUILTIN) != null }
     Section("3DS：Azahar") {
+        Text("3DS 遊戲的執行方式", style = MaterialTheme.typography.titleSmall)
+        for (m in app.pocketemu.pc.N3dsMode.entries) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.RadioButton(mode == m, { mode = m; app.pocketemu.pc.N3dsMode.current = m })
+                Text(m.label)
+            }
+        }
+        Hint("內建：直接在 PocketEmu 視窗裡玩，3DS 存檔放在存檔資料夾的 3ds/builtin/Azahar/。目前只能用軟體渲染，速度很慢，僅供嘗試。加密的遊戲需要把 aes_keys.txt 放到 3ds/builtin/Azahar/sysdata/。")
+        if (!builtinFound) Text("找不到內建 3DS 核心（${CoreLocator.fileName(CoreLocator.AZAHAR_BUILTIN)}），會改用外部 Azahar。", color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(8.dp))
+        Text("外部 Azahar", style = MaterialTheme.typography.titleSmall)
         Text(installed?.path ?: "尚未安裝")
         Hint("3DS 遊戲交給 Azahar（開源 3DS 模擬器）執行。PocketEmu 會帶 ROM 開啟它，並把 3ds/cheats/ 的金手指同步過去。")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

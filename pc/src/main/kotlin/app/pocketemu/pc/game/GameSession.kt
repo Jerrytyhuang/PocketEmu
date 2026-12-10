@@ -51,6 +51,14 @@ enum class NdsLayout(val value: String, val label: String) {
     BOTTOM("bottom", "只顯示下螢幕"),
 }
 
+/** 3DS 畫面版面（Azahar 的 citra_layout_option） */
+enum class N3dsLayout(val value: String, val label: String) {
+    STANDARD("default", "上下"),
+    SIDE_BY_SIDE("side_by_side", "左右"),
+    LARGE_SCREEN("large_screen", "大小畫面"),
+    SINGLE_SCREEN("single_screen", "單一畫面"),
+}
+
 /** 記憶體鎖定：每幀把值寫回去 */
 data class MemoryLock(val offset: Int, val width: ValueWidth, val value: Long)
 
@@ -73,6 +81,7 @@ class GameSession(
     var errorMessage by mutableStateOf<String?>(null); private set
     var fps by mutableStateOf(0.0); private set
     var ndsLayout by mutableStateOf(NdsLayout.TOP_BOTTOM); private set
+    var n3dsLayout by mutableStateOf(N3dsLayout.STANDARD); private set
     var gamepadName by mutableStateOf<String?>(null); private set
     var running by mutableStateOf(false); private set
     var aspectRatio by mutableStateOf(1f); private set
@@ -99,6 +108,7 @@ class GameSession(
     /** 啟動模擬執行緒並等待遊戲載入完成；失敗時設定 [errorMessage] */
     fun start(): Boolean {
         ndsLayout = runCatching { NdsLayout.valueOf(prefs.get("ndsLayout", NdsLayout.TOP_BOTTOM.name)) }.getOrDefault(NdsLayout.TOP_BOTTOM)
+        n3dsLayout = runCatching { N3dsLayout.valueOf(prefs.get("n3dsLayout", N3dsLayout.STANDARD.name)) }.getOrDefault(N3dsLayout.STANDARD)
         val ready = CompletableFuture<Throwable?>()
         thread = Thread({ threadMain(ready) }, "PocketEmu-emulation").apply {
             priority = Thread.MAX_PRIORITY - 1
@@ -120,7 +130,13 @@ class GameSession(
             val lib = CoreLocator.find(descriptor)
                 ?: throw LibretroException("找不到核心 ${CoreLocator.fileName(descriptor)}（請先執行 gradlew :pc:fetchCores）")
             val coreDir = Platform.coreDataDir(identity.system)
-            val c = LibretroCore(lib, File(coreDir, "system"), File(coreDir, "saves"), coreOptions())
+            // 3DS 內建核心：存檔目錄指到使用者資料夾的 3ds/builtin/（Azahar 會在裡面建立 Azahar/，
+            // 3DS 存檔、金手指、sysdata 都在那裡），和 Android / Mac 版相同，可一起同步與備份
+            val saveDir = if (identity.system == GameSystem.N3DS) {
+                (tree as app.pocketemu.pc.app.FileStorageTree).file(StorageLayout.BUILTIN_3DS).also { syncBuiltin3dsCheats(File(it, "Azahar")) }
+            } else File(coreDir, "saves")
+            val c = LibretroCore(lib, File(coreDir, "system"), saveDir, coreOptions())
+            c.dpadDrivesAnalog = identity.system == GameSystem.N3DS
             c.onVideo = { f ->
                 latestFrame.set(f)
                 frameSeq++
@@ -261,7 +277,23 @@ class GameSession(
 
     // ---------- 選項 ----------
 
-    private fun coreOptions(): Map<String, String> = CoreOptions.forSystem(identity.system, ndsLayout.value)
+    private fun coreOptions(): Map<String, String> = CoreOptions.forSystem(identity.system, ndsLayout.value, n3dsLayout.value)
+
+    /** PocketEmu 的 3ds/cheats/<TitleID>.txt → 內建 Azahar 的 cheats/（Gateway 格式，啟動時讀取） */
+    private fun syncBuiltin3dsCheats(userDir: File) {
+        val titleId = identity.titleId ?: return
+        val path = StorageLayout.cheatFile(identity)
+        if (!tree.exists(path)) return
+        runCatching {
+            File(userDir, "cheats").apply { mkdirs() }.resolve("$titleId.txt").writeBytes(tree.openRead(path).use { it.readBytes() })
+        }
+    }
+
+    fun changeN3dsLayout(layout: N3dsLayout) {
+        n3dsLayout = layout
+        prefs.put("n3dsLayout", layout.name)
+        post { core?.setOption("citra_layout_option", layout.value) }
+    }
 
     fun changeNdsLayout(layout: NdsLayout) {
         ndsLayout = layout

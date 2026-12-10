@@ -75,7 +75,7 @@ enum class RetroButton(val id: Int, val label: String) {
     B(0, "B"), Y(1, "Y"), SELECT(2, "Select"), START(3, "Start"),
     UP(4, "上"), DOWN(5, "下"), LEFT(6, "左"), RIGHT(7, "右"),
     A(8, "A"), X(9, "X"), L(10, "L"), R(11, "R"),
-    L2(12, "L2"), R2(13, "R2"), L3(14, "L3"), R3(15, "R3");
+    L2(12, "ZL"), R2(13, "ZR"), L3(14, "L3"), R3(15, "R3");
 
     val mask: Int get() = 1 shl id
 }

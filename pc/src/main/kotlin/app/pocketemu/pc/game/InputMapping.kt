@@ -49,6 +49,8 @@ object KeyMap {
         RetroButton.Y to listOf(KeyBinding(KeyEvent.VK_A)),
         RetroButton.L to listOf(KeyBinding(KeyEvent.VK_Q)),
         RetroButton.R to listOf(KeyBinding(KeyEvent.VK_W)),
+        RetroButton.L2 to listOf(KeyBinding(KeyEvent.VK_E)),
+        RetroButton.R2 to listOf(KeyBinding(KeyEvent.VK_R)),
         RetroButton.START to listOf(KeyBinding(KeyEvent.VK_ENTER)),
         RetroButton.SELECT to listOf(KeyBinding(KeyEvent.VK_SHIFT, KeyEvent.KEY_LOCATION_RIGHT), KeyBinding(KeyEvent.VK_BACK_SPACE)),
     )
@@ -57,7 +59,7 @@ object KeyMap {
     val editable = listOf(
         RetroButton.UP, RetroButton.DOWN, RetroButton.LEFT, RetroButton.RIGHT,
         RetroButton.A, RetroButton.B, RetroButton.X, RetroButton.Y,
-        RetroButton.L, RetroButton.R, RetroButton.START, RetroButton.SELECT,
+        RetroButton.L, RetroButton.R, RetroButton.L2, RetroButton.R2, RetroButton.START, RetroButton.SELECT,
     )
 
     @Volatile private var cache: Map<RetroButton, List<KeyBinding>> = load()

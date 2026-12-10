@@ -143,6 +143,12 @@ private fun FrameWindowScope.GameMenus(model: AppModel, s: GameSession, onClose:
                     for (l in NdsLayout.entries) RadioButtonItem(l.label, s.ndsLayout == l, onClick = { s.changeNdsLayout(l) })
                 }
             }
+            if (s.identity.system == GameSystem.N3DS) {
+                Separator()
+                Menu("3DS 版面") {
+                    for (l in N3dsLayout.entries) RadioButtonItem(l.label, s.n3dsLayout == l, onClick = { s.changeN3dsLayout(l) })
+                }
+            }
         }
         Menu("金手指") {
             Item("金手指…", onClick = { open("cheats") })
@@ -176,7 +182,7 @@ private fun GameDisplay(model: AppModel, s: GameSession) {
                 awaitPointerEventScope {
                     while (true) {
                         val ev = awaitPointerEvent()
-                        if (s.identity.system != GameSystem.NDS) continue
+                        if (s.identity.system != GameSystem.NDS && s.identity.system != GameSystem.N3DS) continue
                         val p = ev.changes.firstOrNull() ?: continue
                         val pressed = ev.buttons.isPrimaryPressed
                         when (ev.type) {
@@ -213,7 +219,7 @@ private fun GameDisplay(model: AppModel, s: GameSession) {
     }
 }
 
-/** 滑鼠位置 → libretro 觸控座標（整個畫面 -32767..32767，melonDS DS 依版面自己換算下螢幕） */
+/** 滑鼠位置 → libretro 觸控座標（整個畫面 -32767..32767，melonDS DS / Azahar 依版面自己換算下螢幕） */
 private fun pointer(s: GameSession, r: DisplayRect, pos: Offset, pressed: Boolean) {
     val nx = ((pos.x - r.left) / r.width).coerceIn(0f, 1f)
     val ny = ((pos.y - r.top) / r.height).coerceIn(0f, 1f)

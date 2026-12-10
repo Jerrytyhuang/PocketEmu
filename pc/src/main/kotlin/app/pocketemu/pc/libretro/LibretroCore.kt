@@ -93,6 +93,8 @@ class LibretroCore(
     private var gameData: Memory? = null
 
     val input = InputState()
+    /** 沒有類比輸入時由十字鍵產生左類比（3DS 的 circle pad，鍵盤玩家用） */
+    @Volatile var dpadDrivesAnalog = false
     /** 每幀影像（模擬執行緒） */
     var onVideo: ((VideoFrame) -> Unit)? = null
     /** 交錯的 16-bit 立體聲樣本與 frame 數（模擬執行緒） */
@@ -114,9 +116,17 @@ class LibretroCore(
     private val pollCb = InputPollCallback { }
     private val stateCb = InputStateCallback { port, device, index, id -> inputState(port, device, index, id) }
 
+    /**
+     * 只有 melonDS 需要 NativeGuards。Azahar 的 dynarmic 也有 fastmem 處理程式，但它會把不屬於自己的錯誤
+     * 正確轉交給 JVM，而且它的 JIT 需要那個處理程式，所以不能停用。
+     */
+    private val guarded = library.name.startsWith("melondsds")
+
+    private fun <T> guard(block: () -> T): T = if (guarded) NativeGuards.preservingSignalHandlers(block) else block()
+
     init {
         // Windows：必須在 retro_load_game 之前修補，見 NativeGuards
-        NativeGuards.patchWindowsExceptionHandlers(library)
+        if (guarded) NativeGuards.patchWindowsExceptionHandlers(library)
         val info = Memory(64).apply { clear() }
         lib.retro_get_system_info(info)
         coreName = info.getPointer(0)?.getString(0) ?: library.name
@@ -129,7 +139,7 @@ class LibretroCore(
 
     fun loadGame(rom: File) {
         lib.retro_set_environment(envCb)
-        NativeGuards.preservingSignalHandlers { lib.retro_init() }
+        guard { lib.retro_init() }
         initialized = true
         lib.retro_set_video_refresh(videoCb)
         lib.retro_set_audio_sample(sampleCb)
@@ -148,7 +158,7 @@ class LibretroCore(
             gi.setLong(16, bytes.size.toLong())
         }
         gameInfo = gi
-        if (NativeGuards.preservingSignalHandlers { lib.retro_load_game(gi) }.toInt() == 0) throw LibretroException("核心無法載入這個遊戲（ROM 可能損壞或不支援）")
+        if (guard { lib.retro_load_game(gi) }.toInt() == 0) throw LibretroException("核心無法載入這個遊戲（ROM 可能損壞或不支援）")
         gameLoaded = true
 
         val av = Memory(64).apply { clear() }
@@ -165,7 +175,7 @@ class LibretroCore(
     }
 
     fun runFrame() = lib.retro_run()
-    fun reset() = NativeGuards.preservingSignalHandlers { lib.retro_reset() }
+    fun reset() = guard { lib.retro_reset() }
 
     // ---------- 記憶體、存檔 ----------
 
@@ -368,8 +378,16 @@ class LibretroCore(
                 val b = input.buttons
                 if (id == Retro.DEVICE_ID_JOYPAD_MASK) b.toShort() else ((b shr id) and 1).toShort()
             }
-            Retro.DEVICE_ANALOG -> if (index != Retro.DEVICE_INDEX_ANALOG_LEFT) 0
-                else if (id == Retro.DEVICE_ID_ANALOG_X) input.analogX else input.analogY
+            Retro.DEVICE_ANALOG -> if (index != Retro.DEVICE_INDEX_ANALOG_LEFT) 0 else {
+                var ax = input.analogX; var ay = input.analogY
+                if (dpadDrivesAnalog && ax.toInt() == 0 && ay.toInt() == 0) {
+                    val b = input.buttons
+                    fun on(btn: RetroButton) = b and btn.mask != 0
+                    ax = if (on(RetroButton.LEFT)) -32767 else if (on(RetroButton.RIGHT)) 32767 else 0
+                    ay = if (on(RetroButton.UP)) -32767 else if (on(RetroButton.DOWN)) 32767 else 0
+                }
+                if (id == Retro.DEVICE_ID_ANALOG_X) ax else ay
+            }
             Retro.DEVICE_POINTER -> when (id) {
                 Retro.DEVICE_ID_POINTER_X -> input.pointerX
                 Retro.DEVICE_ID_POINTER_Y -> input.pointerY
