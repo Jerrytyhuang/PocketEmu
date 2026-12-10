@@ -56,7 +56,7 @@ scripts/
 
 ## 建置
 
-只需要 Xcode Command Line Tools（Swift 6.1 以上），不需要完整的 Xcode。需要 macOS 14 以上。
+開發與單元測試只需要 Xcode Command Line Tools（Swift 6.1 以上）；建置 Universal 版（Intel + Apple Silicon）需要完整的 Xcode。需要 macOS 14 以上。
 
 ```bash
 cd mac
@@ -74,12 +74,13 @@ swift run PocketEmu
 python3 ../tools/make_test_gb.py /tmp/test.gb
 swift run -c release PocketEmu --smoke /tmp/test.gb 600
 
-# 建置 .app（ad-hoc 簽章）；--install 會複製到 /Applications
+# 建置 Universal .app（ad-hoc 簽章，會自動下載兩種架構的核心並用 lipo 合併）
+# --native 只建本機架構（沒有 Xcode 時自動退回）；--install 會複製到 /Applications
 scripts/build-app.sh
 ```
 
 ## 待辦
 
 - NDS 的 OpenGL 渲染器與 3DS 內建核心（Azahar libretro 有 macOS 版，需要實作 libretro 硬體渲染 / OpenGL context）
-- Universal（Intel + Apple Silicon）版本與公證（需要完整的 Xcode 與 Developer ID）
+- 公證（需要 Apple Developer ID；目前是 ad-hoc 簽章，別台 Mac 第一次開啟要右鍵 →「打開」）
 - App 圖示
