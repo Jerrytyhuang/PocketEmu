@@ -42,6 +42,10 @@ public:
 
     void updateRotation(float rotation);
 
+    // PocketEmu：只顯示來源畫面的一部分（0～1，原點左上），用於雙螢幕掌機
+    void updateSourceCrop(Rect crop);
+    std::array<float, 12>& getCroppedTextureCoordinates() { return croppedTextureCoordinates; }
+
     std::array<float, 12>& getForegroundVertices() { return foregroundVertices; }
     std::array<float, 12>& getBackgroundVertices() { return backgroundVertices; }
     std::array<float, 12>& getFramebufferVertices() { return framebufferVertices; }
@@ -154,6 +158,8 @@ private:
     bool bottomLeftOrigin = false;
     float rotation = 0.0F;
     float aspectRatio = 1;
+    Rect sourceCrop = Rect(0.0F, 0.0F, 1.0F, 1.0F);
+    std::array<float, 12> croppedTextureCoordinates = textureCoordinates;
     Rect viewportRect = Rect(0.0F, 0.0F, 1.0F, 1.0F);
 
     unsigned screenWidth = 0;

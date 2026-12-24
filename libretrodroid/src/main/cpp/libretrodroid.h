@@ -24,6 +24,7 @@
 
 #include <string>
 #include <vector>
+#include <map>
 #include <unordered_set>
 #include <mutex>
 #include <memory>
@@ -76,10 +77,17 @@ public:
     // PocketEmu：記憶體讀寫（金手指記憶體搜尋用）
     size_t getMemorySize(unsigned id);
     std::vector<int8_t> readMemory(unsigned id);
+    std::vector<int8_t> peekMemory(unsigned id, size_t offset, size_t size);
+    static constexpr unsigned MEMORY_MAP_BASE = 0x1000;
     bool writeMemory(unsigned id, size_t offset, const int8_t* data, size_t size);
     // 每幀在 retro_run() 之後寫入的鎖定值
     void setPaused(bool value);
     void setMemoryPatches(unsigned id, std::vector<std::pair<size_t, std::vector<int8_t>>> patches);
+
+    // PocketEmu：雙螢幕。main 顯示來源畫面的 mainCrop，第二螢幕顯示 secondCrop
+    void setScreenCrops(Rect mainCrop, Rect secondCrop);
+    void renderSecondary(unsigned int width, unsigned int height);
+    void onSecondaryTouchEvent(float xAxis, float yAxis);
 
     void onSurfaceCreated();
     void onSurfaceChanged(unsigned int width, unsigned int height);
@@ -154,6 +162,10 @@ private:
     void updateAudioSampleRateMultiplier();
     float findDefaultAspectRatio(const retro_system_av_info &system_av_info);
     void afterGameLoad();
+    void applyTiming(const retro_system_timing& timing);
+    void refreshTimingIfChanged();
+    retro_system_timing currentTiming {};
+    unsigned timingCheckCounter = 0;
 
 protected:
     static void callback_hw_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch);
@@ -174,6 +186,8 @@ private:
     };
 
     Rect viewportRect = Rect(0.0F, 0.0F, 1.0F, 1.0F);
+    Rect mainCrop = Rect(0.0F, 0.0F, 1.0F, 1.0F);
+    Rect secondCrop = Rect(0.0F, 0.0F, 1.0F, 1.0F);
     unsigned int viewportAlignment = V_ALIGN_CENTER;
     float screenRefreshRate = 60.0;
     int openglESVersion = 2;
@@ -186,8 +200,8 @@ private:
 
     std::mutex coreLock;
     bool paused = false;
-    unsigned memoryPatchId = 0;
-    std::vector<std::pair<size_t, std::vector<int8_t>>> memoryPatches;
+    std::pair<int8_t*, size_t> memoryRegion(unsigned id);
+    std::map<unsigned, std::vector<std::pair<size_t, std::vector<int8_t>>>> memoryPatches;
     void applyMemoryPatches();
 
     std::unique_ptr<Core> core;

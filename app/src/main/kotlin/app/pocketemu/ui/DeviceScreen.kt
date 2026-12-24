@@ -20,12 +20,53 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pocketemu.MainViewModel
 import app.pocketemu.core.gpu.Confidence
 import app.pocketemu.core.gpu.GpuFamily
+import app.pocketemu.external.ExternalEmulator
+import app.pocketemu.external.ExternalEmulators
+import app.pocketemu.settings.AppSettings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 @Composable
 fun DeviceScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val s by vm.device.collectAsStateWithLifecycle()
     val info = s.info
+    val lib by vm.library.collectAsStateWithLifecycle()
+    val settings = AppSettings.get(LocalContext.current)
+    val onlineCovers by settings.onlineCovers.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) { vm.refreshExternal(); onPauseOrDispose { } }
     LazyColumn(modifier) {
+        item {
+            SectionCard("其他模擬器") {
+                ExternalEmulator.entries.forEach { e ->
+                    val version = lib.external[e]
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${e.displayName}　${version ?: "尚未安裝"}", style = MaterialTheme.typography.bodyLarge)
+                            Text(if (ExternalEmulators.isEmbedded(e)) "Nintendo Switch。第一次使用要在「金鑰與設定」匯入你自己主機的金鑰與韌體。" else e.description, style = MaterialTheme.typography.bodySmall)
+                        }
+                        val context = LocalContext.current
+                        if (ExternalEmulators.isEmbedded(e)) OutlinedButton(onClick = { ExternalEmulators.openEmbeddedEden(context) }) { Text("金鑰與設定") }
+                        else OutlinedButton(onClick = { vm.installExternal(e) }, enabled = lib.downloading == null) {
+                            Text(when { e.website != null -> "官方網站"; version == null -> "下載安裝"; else -> "更新" })
+                        }
+                    }
+                }
+                lib.downloading?.let { p ->
+                    if (p > 0) LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+                StatusText(lib.externalMessage)
+            }
+        }
+        item {
+            SectionCard("封面") {
+                SwitchRow("自動下載封面", onlineCovers, settings::setOnlineCovers,
+                    "從 GitHub 的 libretro-thumbnails 下載。Switch 沒有線上封面，可在遊戲選單自選圖片。")
+            }
+        }
         item {
             SectionCard("裝置資訊") {
                 if (info == null) { CircularProgressIndicator(Modifier.padding(8.dp)); return@SectionCard }

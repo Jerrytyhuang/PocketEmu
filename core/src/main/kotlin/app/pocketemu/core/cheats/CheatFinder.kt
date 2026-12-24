@@ -20,6 +20,7 @@ data class CheatCandidate(
  * 金手指自動搜尋：
  *  - GB/GBC/GBA/NDS：ROM CRC32 → No-Intro DAT 名稱 → libretro-database/cht 目錄模糊比對
  *  - 3DS：Title ID → CTRPF-AR-CHEAT-CODES 樹狀索引（Cheats/<遊戲名>/<TitleID>.txt）
+ *  - GC/Wii：6 碼遊戲代碼 → WiiRD（Gecko）資料庫
  *
  * GitHub 的 contents API 每個目錄最多回傳 1000 筆，cht 目錄會超過，所以改用 git trees API。
  * 索引很大，呼叫端應快取 [CheatIndexCache]（建議放在 App 內部儲存，每 7 天更新一次）。
@@ -31,11 +32,13 @@ class CheatFinder(
     companion object {
         const val LIBRETRO_DB = "libretro/libretro-database"
         const val CTRPF_DB = "iSharingan/CTRPF-AR-CHEAT-CODES"
+        /** Dolphin 內建的「下載代碼」用的同一個資料庫 */
+        const val GECKO_DB = "https://codes.rc24.xyz/txt.php?txt="
         private const val RAW = "https://raw.githubusercontent.com"
         private val json = Json { ignoreUnknownKeys = true }
 
         fun datUrl(system: GameSystem) =
-            "$RAW/$LIBRETRO_DB/master/" + encodePath("metadat/no-intro/${system.datName}.dat")
+            "$RAW/$LIBRETRO_DB/master/" + encodePath("metadat/${if (system.externalOnly || system.discBased) "redump" else "no-intro"}/${system.datName}.dat")
 
         /** 去掉括號標籤後的主標題，並正規化大小寫與標點 */
         fun baseTitle(name: String): String =
@@ -68,6 +71,11 @@ class CheatFinder(
     /** 主要入口：依遊戲身分回傳排序後的候選清單 */
     fun findCandidates(id: GameIdentity): List<CheatCandidate> = when (id.system) {
         GameSystem.N3DS -> find3ds(id)
+        GameSystem.GC, GameSystem.WII -> id.gameCode?.takeIf { it.length == 6 }?.let {
+            listOf(CheatCandidate("WiiRD $it", "$GECKO_DB${encodePath(it)}", CheatFormat.GECKO, 100))
+        }.orEmpty()
+        // Eden 沒有可靠的公開資料庫，由使用者自己匯入
+        GameSystem.SWITCH -> emptyList()
         else -> findLibretro(id)
     }
 
@@ -75,6 +83,7 @@ class CheatFinder(
         val text = http.getText(candidate.url)
         return when (candidate.format) {
             CheatFormat.GATEWAY_AR -> GatewayFormat.parse(text)
+            CheatFormat.GECKO -> DolphinCheats.parseGeckoText(text)
             else -> ChtFormat.parse(text)
         }
     }

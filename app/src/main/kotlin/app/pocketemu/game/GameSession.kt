@@ -10,8 +10,9 @@ import android.system.Os
 import android.system.OsConstants
 import app.pocketemu.AppScope
 import app.pocketemu.core.cheats.Cheat
-import app.pocketemu.core.cheats.ChtFormat
-import app.pocketemu.core.cheats.GatewayFormat
+import app.pocketemu.core.cheats.CheatFile
+import app.pocketemu.core.cheats.CheatFinder
+import app.pocketemu.core.cheats.DolphinCheats
 import app.pocketemu.core.emulation.CoreDescriptor
 import app.pocketemu.core.emulation.CoreRegistry
 import app.pocketemu.core.model.GameSystem
@@ -19,11 +20,13 @@ import app.pocketemu.core.rom.GameIdentity
 import app.pocketemu.core.storage.SaveManager
 import app.pocketemu.core.storage.SaveStateMeta
 import app.pocketemu.core.storage.StorageLayout
+import app.pocketemu.core.storage.StateCompression
 import app.pocketemu.core.storage.StorageTree
 import app.pocketemu.core.storage.readText
 import app.pocketemu.core.storage.walkFiles
 import app.pocketemu.core.storage.writeText
 import app.pocketemu.library.IdentityCache
+import app.pocketemu.settings.AppSettings
 import app.pocketemu.storage.TreeAccess
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
@@ -54,6 +57,8 @@ class GameSession(context: Context, val romUri: Uri) {
     lateinit var identity: GameIdentity; private set
     lateinit var core: CoreDescriptor; private set
     private lateinit var coreDir: File
+    private var gamePath = ""
+    val isDolphin: Boolean get() = identity.system.discBased
     private var pfd: ParcelFileDescriptor? = null
 
     /** NDS 這次是否因為金手指而關閉 JIT */
@@ -74,13 +79,18 @@ class GameSession(context: Context, val romUri: Uri) {
         progress("辨識遊戲…")
         identity = IdentityCache(ctx).getOrIdentify(romUri)
         core = CoreRegistry.builtinFor(identity.system)
-        coreDir = File(ctx.filesDir, "cores/${identity.system.folderName}")
+        coreDir = File(ctx.filesDir, "cores/${if (isDolphin) "dolphin" else identity.system.folderName}")
         val systemDir = File(coreDir, "system").apply { mkdirs() }
         val savesDir = File(coreDir, "saves").apply { mkdirs() }
 
         if (identity.system == GameSystem.N3DS) {
             progress("還原 3DS 資料…")
-            restoreBuiltin3dsIfEmpty()
+            restoreMirrorIfEmpty()
+        }
+        if (isDolphin) {
+            progress("準備 Dolphin…")
+            installDolphinSys(systemDir)
+            restoreMirrorIfEmpty()
         }
         saves.beginSession(identity)
         val sram = saves.readBatterySave(identity)
@@ -90,6 +100,7 @@ class GameSession(context: Context, val romUri: Uri) {
 
         progress("準備 ROM…")
         val path = prepareRomPath(progress)
+        gamePath = path
 
         return GLRetroViewData(ctx).apply {
             coreFilePath = core.libraryName
@@ -99,7 +110,7 @@ class GameSession(context: Context, val romUri: Uri) {
             saveRAMState = sram?.takeIf { it.isNotEmpty() }
             variables = coreVariables()
             shader = when (identity.system) {
-                GameSystem.GB, GameSystem.GBC, GameSystem.GBA -> ShaderConfig.Sharp
+                GameSystem.NES, GameSystem.SNES, GameSystem.GB, GameSystem.GBC, GameSystem.GBA -> ShaderConfig.Sharp
                 else -> ShaderConfig.Default
             }
             preferLowLatencyAudio = true
@@ -126,7 +137,41 @@ class GameSession(context: Context, val romUri: Uri) {
             Variable("citra_use_shader_jit", "enabled"),
             Variable("citra_use_virtual_sd", "enabled"),
         )
+        GameSystem.GC, GameSystem.WII -> dolphinVariables()
         else -> emptyArray()
+    }
+
+    /** 核心的輸出尺寸在開機時就固定，遊玩中改解析度要下次開啟才生效 */
+    private val scaleAtStart by lazy { AppSettings.get(ctx).dolphinScale.value }
+
+    fun dolphinVariables(): Array<Variable> = AppSettings.get(ctx).let {
+        arrayOf(
+            Variable("dolphin_efb_scale", scaleAtStart.toString()),
+            // 開機時就要開啟，遊玩中才能加金手指；沒有啟用任何代碼時不影響遊戲
+            Variable("dolphin_cheats_enabled", "enabled"),
+            Variable("dolphin_wiimote_default_device", it.wiiController.value.value),
+            // 右搖桿 / 下螢幕觸控 = 指標的絕對位置
+            Variable("dolphin_ir_mode", "1"),
+        )
+    }
+
+    /** Dolphin 必要的 Sys 資料夾（隨 App 打包）。App 更新後重新解壓縮 */
+    private fun installDolphinSys(systemDir: File) {
+        val stamp = File(systemDir, ".sys-version")
+        val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        val want = "$appVersion/${pkg.lastUpdateTime}"
+        if (runCatching { stamp.readText() }.getOrNull() == want) return
+        File(systemDir, "dolphin-emu/Sys").deleteRecursively()
+        java.util.zip.ZipInputStream(ctx.assets.open("dolphin-sys.zip").buffered()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val f = File(systemDir, e.name).canonicalFile
+                check(f.path.startsWith(systemDir.canonicalPath + File.separator))
+                f.parentFile?.mkdirs()
+                f.outputStream().use { zip.copyTo(it) }
+            }
+        }
+        stamp.writeText(want)
     }
 
     /**
@@ -189,6 +234,10 @@ class GameSession(context: Context, val romUri: Uri) {
         return target.path
     }
 
+    /** 使用者看得懂的名稱（檔名） */
+    val fileName: String by lazy { displayName() }
+    val fileTitle: String get() = fileName.substringBeforeLast('.')
+
     private fun displayName(): String =
         ctx.contentResolver.query(romUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
@@ -203,7 +252,7 @@ class GameSession(context: Context, val romUri: Uri) {
         AppScope.launch {
             writeLock.withLock {
                 runCatching { if (sram != null) saves.writeBatterySave(identity, sram) }
-                if (identity.system == GameSystem.N3DS) runCatching { mirrorBuiltin3ds() }
+                if (mirrorRoot != null) runCatching { mirrorCoreData() }
             }
         }
     }
@@ -216,8 +265,12 @@ class GameSession(context: Context, val romUri: Uri) {
         tree.openRead(StorageLayout.stateThumb(identity, slot)).use { android.graphics.BitmapFactory.decodeStream(it) }
     }.getOrNull()
 
+    /** Dolphin 的即時存檔會讀 GPU 上的畫面緩衝，必須在 GL 執行緒執行，而且很大（多半是空白），所以壓縮後再存 */
+    fun serialize(view: GLRetroView): ByteArray =
+        if (isDolphin) StateCompression.pack(view.serializeState(true)) else view.serializeState(false)
+
     suspend fun saveState(view: GLRetroView, slot: Int, thumb: Bitmap?) =
-        saveStateData(slot, view.serializeState(false), thumb)
+        saveStateData(slot, serialize(view), thumb)
 
     suspend fun saveStateData(slot: Int, data: ByteArray, thumb: Bitmap?) {
         val png = thumb?.let { b ->
@@ -229,7 +282,8 @@ class GameSession(context: Context, val romUri: Uri) {
     /** @return null = 成功；否則為錯誤訊息 */
     suspend fun loadState(view: GLRetroView, slot: Int): String? {
         val data = writeLock.withLock { saves.readState(identity, slot) } ?: return "這個存檔槽是空的"
-        return if (view.unserializeState(data, false)) null else "讀取失敗（可能是不同版本核心建立的即時存檔）"
+        val ok = if (isDolphin) StateCompression.unpack(data)?.let { view.unserializeState(it, true) } == true else view.unserializeState(data, false)
+        return if (ok) null else "讀取失敗（可能是不同版本核心建立的即時存檔）"
     }
 
     fun isStateCompatible(meta: SaveStateMeta) = saves.isStateCompatible(meta, core.id, coreVersion)
@@ -241,15 +295,16 @@ class GameSession(context: Context, val romUri: Uri) {
     fun loadCheats(): List<Cheat> = runCatching {
         if (!tree.exists(cheatPath)) return emptyList()
         val text = tree.readText(cheatPath)
-        if (identity.system == GameSystem.N3DS) GatewayFormat.parse(text) else ChtFormat.parse(text)
+        CheatFile.parse(identity.system, text)
     }.getOrDefault(emptyList())
 
     suspend fun saveCheats(cheats: List<Cheat>) = writeLock.withLock {
-        tree.writeText(cheatPath, if (identity.system == GameSystem.N3DS) GatewayFormat.write(cheats) else ChtFormat.write(cheats))
+        tree.writeText(cheatPath, CheatFile.write(identity.system, cheats))
     }
 
     /** 透過 retro_cheat_set 交給核心（mGBA：GameShark/AR/CodeBreaker；melonDS DS：Action Replay） */
     fun applyCheats(view: GLRetroView, cheats: List<Cheat>) {
+        if (isDolphin) { applyDolphinCheats(view, cheats); return }
         if (!view.isReady) { Log.w(TAG, "applyCheats: 核心尚未就緒，略過"); return }
         runCatching {
             LibretroDroid.resetCheat()
@@ -261,33 +316,100 @@ class GameSession(context: Context, val romUri: Uri) {
         }.onFailure { Log.e(TAG, "applyCheats 失敗", it) }
     }
 
-    val cheatsSupported: Boolean get() = identity.system != GameSystem.N3DS
+    /** 執行中的遊戲代碼。GCZ 讀不到檔頭，所以改讀主機記憶體開頭（光碟檔頭會留在那裡） */
+    private fun dolphinGameId(view: GLRetroView): Pair<String, Int> {
+        val head = view.peekMemory(GLRetroView.MEMORY_SYSTEM_RAM, 0, 8)
+        val id = identity.gameCode?.takeIf { it.length == 6 }
+            ?: head.take(6).map { it.toInt().toChar() }.takeIf { c -> c.size == 6 && c.all { it in 'A'..'Z' || it in '0'..'9' } }?.joinToString("")
+            ?: "ID-${File(gamePath).nameWithoutExtension}" // .dol：Dolphin 用檔名當代碼
+        return id to (head.getOrNull(7)?.toInt()?.and(0xFF) ?: 0)
+    }
 
-    // ---------- 內建 3DS 核心資料鏡像 ----------
+    private val dolphinCheatLock = Any()
+
+    /**
+     * Dolphin 只認得遊戲設定檔裡的代碼，所以先寫檔，再用 retro_cheat_reset 重新讀取，
+     * 最後的 retro_cheat_set 只是觸發「套用目前所有代碼」。會等 CPU 執行緒，不可在主執行緒呼叫。
+     */
+    private fun applyDolphinCheats(view: GLRetroView, cheats: List<Cheat>) {
+        AppScope.launch {
+            synchronized(dolphinCheatLock) {
+                runCatching {
+                    if (!view.isReady) return@runCatching
+                    val ini = File(coreDir, "saves/User/GameSettings/${dolphinGameId(view).first}.ini")
+                    if (cheats.isEmpty() && !ini.exists()) return@runCatching
+                    ini.parentFile?.mkdirs()
+                    ini.writeText(DolphinCheats.writeForCore(cheats))
+                    LibretroDroid.resetCheat()
+                    LibretroDroid.setCheat(0, false, "")
+                    Log.i(TAG, "Dolphin 金手指：${cheats.count { it.enabled }} / ${cheats.size} 啟用（${ini.name}）")
+                }.onFailure { Log.e(TAG, "Dolphin 金手指套用失敗", it) }
+            }
+        }
+    }
+
+    /** 搜尋金手指。GC/Wii 會合併 Dolphin 隨附的代碼（不需要網路）與線上資料庫。@return 來源說明與清單；找不到為 null */
+    fun searchCheats(view: GLRetroView, finder: CheatFinder): Pair<String, List<Cheat>>? {
+        if (!isDolphin) {
+            val best = finder.findCandidates(identity).firstOrNull() ?: return null
+            return "「${best.displayName}」（相符度 ${best.score}）" to finder.download(best)
+        }
+        val (id, rev) = dolphinGameId(view)
+        val dir = File(coreDir, "system/dolphin-emu/Sys/GameSettings")
+        val local = DolphinCheats.iniNames(id, rev).map { File(dir, "$it.ini") }.filter { it.isFile }
+            .flatMap { DolphinCheats.parseIni(it.readText()) }.map { it.copy(enabled = false) }
+        val online = runCatching {
+            finder.findCandidates(identity.copy(gameCode = id)).firstOrNull()?.let(finder::download).orEmpty()
+        }.onFailure { if (local.isEmpty()) throw it }.getOrDefault(emptyList())
+        val all = (local + online).distinctBy { it.code }
+        return if (all.isEmpty()) null else "Dolphin 隨附 ${local.size} 個、WiiRD ${online.size} 個（$id）" to all
+    }
+
+    val cheatsSupported: Boolean get() = identity.system.hasCheatTools && identity.system != GameSystem.N3DS
+
+    // ---------- 內建 3DS / Dolphin 核心資料鏡像 ----------
+
+    private val mirrorRoot: String? get() = when {
+        identity.system == GameSystem.N3DS -> StorageLayout.BUILTIN_3DS
+        isDolphin -> StorageLayout.BUILTIN_DOLPHIN
+        else -> null
+    }
+
+    /** Dolphin 只鏡像存檔（記憶卡、Wii 內部空間），不含隨 App 打包的 Sys 與快取 */
+    private fun mirrored(rel: String) = if (isDolphin) rel.startsWith("saves/User/GC/") || rel.startsWith("saves/User/Wii/")
+        else !mirrorSkip.containsMatchIn(rel)
+
+    /** Dolphin 在核心關閉時才會寫完記憶卡，所以結束後再鏡像一次 */
+    fun mirrorAfterExit() {
+        if (!::identity.isInitialized || !::coreDir.isInitialized || !isDolphin) return
+        AppScope.launch { writeLock.withLock { runCatching { mirrorCoreData() }.onFailure { Log.w(TAG, "存檔鏡像失敗", it) } } }
+    }
 
     private val mirrorManifest get() = File(coreDir, ".mirror.json")
     private val mirrorSkip = Regex("""(^|/)(shader|shaders|cache|log|dump|load)(/|$)""", RegexOption.IGNORE_CASE)
 
-    /** 把 citra 的資料（含 SD 卡上的存檔）鏡像到使用者資料夾 3ds/builtin/，只寫有變動的檔案 */
-    private fun mirrorBuiltin3ds() {
+    /** 把核心自己管理的存檔鏡像到使用者資料夾（3ds/builtin/ 或 dolphin/），只寫有變動的檔案 */
+    private fun mirrorCoreData() {
+        val root = mirrorRoot ?: return
         val known = runCatching { JSONObject(mirrorManifest.readText()) }.getOrDefault(JSONObject())
         coreDir.walkTopDown().filter { it.isFile && it.name != mirrorManifest.name }.forEach { f ->
             val rel = f.relativeTo(coreDir).invariantSeparatorsPath
-            if (mirrorSkip.containsMatchIn(rel) || f.length() > 64L * 1024 * 1024) return@forEach
+            if (!mirrored(rel) || f.length() > 64L * 1024 * 1024) return@forEach
             val stamp = "${f.length()}:${f.lastModified()}"
             if (known.optString(rel) == stamp) return@forEach
-            tree.openWrite("${StorageLayout.BUILTIN_3DS}/$rel").use { out -> f.inputStream().use { it.copyTo(out) } }
+            tree.openWrite("$root/$rel").use { out -> f.inputStream().use { it.copyTo(out) } }
             known.put(rel, stamp)
         }
         mirrorManifest.writeText(known.toString())
     }
 
     /** 重新安裝 App 後，內部資料是空的 → 從使用者資料夾的鏡像還原 */
-    private fun restoreBuiltin3dsIfEmpty() {
-        val hasData = coreDir.walkTopDown().any { it.isFile }
+    private fun restoreMirrorIfEmpty() {
+        val root = mirrorRoot ?: return
+        val hasData = coreDir.walkTopDown().any { it.isFile && (!isDolphin || mirrored(it.relativeTo(coreDir).invariantSeparatorsPath)) }
         if (hasData || usingInternalStorage) return
-        tree.walkFiles(StorageLayout.BUILTIN_3DS).forEach { path ->
-            val rel = path.removePrefix("${StorageLayout.BUILTIN_3DS}/")
+        tree.walkFiles(root).forEach { path ->
+            val rel = path.removePrefix("$root/")
             val f = File(coreDir, rel).canonicalFile
             if (!f.path.startsWith(coreDir.canonicalPath)) return@forEach
             f.parentFile?.mkdirs()

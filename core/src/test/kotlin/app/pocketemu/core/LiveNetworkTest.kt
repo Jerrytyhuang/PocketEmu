@@ -30,6 +30,16 @@ class LiveNetworkTest {
         assertTrue(cheats.isNotEmpty())
     }
 
+    @Test fun gameCubeAndWiiCheatsFromWiird() {
+        assumeTrue(live)
+        val finder = CheatFinder(http)
+        for ((sys, code) in listOf(GameSystem.WII to "RMCE01", GameSystem.GC to "GALE01")) {
+            val list = finder.download(finder.findCandidates(GameIdentity(sys, "x", code, null, null, true)).single())
+            println("$code：${list.size} 個，例：${list.firstOrNull()}")
+            assertTrue(list.size >= 4)
+        }
+    }
+
     @Test fun threeDsCheatsFromCtrpf() {
         assumeTrue(live)
         val id = GameIdentity(GameSystem.N3DS, "x", null, "000400000008FE00", null, true)

@@ -65,6 +65,7 @@ void Environment::deinitialize() {
     gameGeometryAspectRatio = -1.0f;
 
     rumbleStates.fill(libretrodroid::RumbleState {});
+    memoryMaps.clear();
 }
 
 void Environment::updateVariable(const std::string& key, const std::string& value) {
@@ -311,6 +312,16 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
             gameGeometryWidth = geometry->base_width;
             gameGeometryAspectRatio = geometry->aspect_ratio;
             gameGeometryUpdated = true;
+            return true;
+        }
+
+        case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
+            auto* map = static_cast<const struct retro_memory_map*>(data);
+            memoryMaps.clear();
+            for (unsigned i = 0; map != nullptr && i < map->num_descriptors; i++) {
+                auto& d = map->descriptors[i];
+                memoryMaps.emplace_back(d.ptr == nullptr ? nullptr : (int8_t*) d.ptr + d.offset, d.ptr == nullptr ? 0 : d.len);
+            }
             return true;
         }
 

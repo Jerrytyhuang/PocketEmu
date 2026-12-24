@@ -26,6 +26,8 @@
 #include <cmath>
 #include <EGL/egl.h>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 #include <array>
 
 #include "../../libretro-common/include/libretro.h"
@@ -66,6 +68,11 @@ public:
     );
 
     void deinitialize();
+
+    /** 核心以 SET_MEMORY_MAPS 公開的第 index 塊記憶體 */
+    std::pair<int8_t*, size_t> getMemoryMap(size_t index) const {
+        return index < memoryMaps.size() ? memoryMaps[index] : std::pair<int8_t*, size_t>{nullptr, 0};
+    }
 
     void updateVariable(const std::string &key, const std::string &value);
 
@@ -148,6 +155,7 @@ private:
     bool dirtyVariables = false;
 
     std::vector<std::vector<struct Controller>> controllers;
+    std::vector<std::pair<int8_t*, size_t>> memoryMaps;
 };
 
 struct Variable {

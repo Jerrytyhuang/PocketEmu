@@ -6,7 +6,9 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.content.edit
 import app.pocketemu.core.model.GameSystem
+import app.pocketemu.core.rom.DiscHeader
 import app.pocketemu.core.rom.GameIdentifier
+import app.pocketemu.core.rom.SwitchFile
 import app.pocketemu.core.rom.GameIdentity
 import app.pocketemu.rom.UriRomSource
 import org.json.JSONObject
@@ -58,10 +60,19 @@ object RomScanner {
                     if (depth < maxDepth && !name.startsWith(".")) walk(context, tree, id, depth + 1, maxDepth, out)
                     continue
                 }
-                val system = GameSystem.fromFileName(name) ?: continue
-                out += RomEntry(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, c.getLong(3), system)
+                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                val system = classify(context, uri, name) ?: continue
+                out += RomEntry(uri, name, c.getLong(3), system)
             }
         }
+    }
+
+    /** 多數主機看副檔名就好；GameCube / Wii 共用的光碟格式要讀檔頭，Switch 的更新檔與 DLC 不列出 */
+    private fun classify(context: Context, uri: Uri, name: String): GameSystem? {
+        val byName = GameSystem.fromFileName(name) ?: return null
+        if (byName == GameSystem.SWITCH) return byName.takeIf { SwitchFile.isBaseGame(name) }
+        if (!GameSystem.isAmbiguousDisc(name)) return byName
+        return runCatching { UriRomSource(context, uri).use { DiscHeader.read(it)?.system } }.getOrNull()
     }
 }
 
@@ -77,7 +88,7 @@ class IdentityCache(private val context: Context) {
             val modified = runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)?.lastModified() }.getOrNull() ?: 0L
             val key = "$uri|${rom.size}|$modified"
             prefs.getString(key, null)?.let { runCatching { return decode(it) } }
-            val id = GameIdentifier.identify(rom) ?: error("無法辨識「${rom.fileName}」，請確認是未加密的 GB/GBC/GBA/NDS/3DS ROM")
+            val id = GameIdentifier.identify(rom) ?: error("無法辨識「${rom.fileName}」，請確認檔案完整、未加密，而且是支援的主機")
             prefs.edit { putString(key, encode(id)) }
             return id
         }

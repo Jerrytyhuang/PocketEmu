@@ -17,6 +17,20 @@ class DatIndex private constructor(
     /** 同一序號可能有多個版本（Rev 1、不同語言），回傳全部 */
     fun namesForSerial(serial: String): List<String> = bySerial[serial.uppercase()].orEmpty()
 
+    /**
+     * 以 4 碼遊戲代碼找名稱。DAT 的序號可能帶前後綴：
+     * GBA/NDS "AXVE"、3DS "CTR-P-BTVJ"、GC "DL-DOL-GENE-USA"、Wii "RVL-SOIE-USA-B0"
+     */
+    fun namesForGameCode(code4: String): List<String> = byCode[code4.uppercase()].orEmpty()
+
+    private val byCode: Map<String, List<String>> by lazy {
+        val m = HashMap<String, MutableList<String>>()
+        bySerial.forEach { (serial, names) ->
+            serial.split('-').filter { it.length == 4 }.forEach { m.getOrPut(it) { mutableListOf() }.addAll(names) }
+        }
+        m.mapValues { it.value.distinct() }
+    }
+
     companion object {
         private val GAME_NAME = Regex("""^\s*name\s+"(.*)"\s*$""")
         private val ROM_CRC = Regex("""\bcrc\s+([0-9A-Fa-f]{8})\b""")

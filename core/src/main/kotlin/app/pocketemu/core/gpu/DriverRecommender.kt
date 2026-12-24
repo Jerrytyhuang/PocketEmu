@@ -64,14 +64,37 @@ object DriverRecommender {
     fun recommend(info: GpuInfo, system: GameSystem): DriverRecommendation {
         val family = GpuFamily.parse(info.glRenderer)
         return when (system) {
-            GameSystem.GB, GameSystem.GBC, GameSystem.GBA -> DriverRecommendation(
+            GameSystem.NES, GameSystem.SNES, GameSystem.GB, GameSystem.GBC, GameSystem.GBA -> DriverRecommendation(
                 system, GraphicsApi.OPENGL_ES, DriverChoice.System, Confidence.HIGH,
                 listOf("2D 主機由 CPU 模擬，GPU 只負責輸出畫面與濾鏡，系統 OpenGL ES 驅動最穩定。"),
                 fallbackApi = GraphicsApi.OPENGL_ES,
             )
             GameSystem.NDS -> recommendNds(info, family)
             GameSystem.N3DS -> recommend3ds(info, family)
+            GameSystem.GC, GameSystem.WII -> DriverRecommendation(
+                system, GraphicsApi.OPENGL_ES, DriverChoice.System, Confidence.MEDIUM,
+                listOf("內建 Dolphin 使用系統的 OpenGL ES 驅動。太慢時先降低內部解析度，或改用外部 Dolphin（支援 Vulkan）。"),
+                fallbackApi = GraphicsApi.VULKAN,
+            )
+            GameSystem.SWITCH -> recommendExternal(info, family, system)
         }
+    }
+
+    /** Eden：驅動要在 Eden 裡選，這裡沿用 3DS 的 GPU 判斷給出建議 */
+    private fun recommendExternal(info: GpuInfo, family: GpuFamily, system: GameSystem): DriverRecommendation {
+        val base = recommend3ds(info, family)
+        val turnip = base.driver is DriverChoice.Turnip
+        val reasons = mutableListOf<String>()
+        reasons += "由 Eden 執行，只支援 Vulkan。"
+        if (info.totalRamMb in 1 until 7000) reasons += "記憶體 ${info.totalRamMb} MB，Switch 遊戲建議 8 GB 以上。"
+        reasons += if (turnip) "${family.label} 可用下方下載的 Turnip 驅動；先試系統驅動，畫面有錯再換。" else "${family.label} 先使用系統驅動。"
+        return base.copy(
+            system = system,
+            api = GraphicsApi.VULKAN,
+            confidence = if (base.confidence == Confidence.LOW) Confidence.LOW else Confidence.MEDIUM,
+            reasons = reasons,
+            fallbackApi = GraphicsApi.VULKAN,
+        )
     }
 
     private fun recommendNds(info: GpuInfo, family: GpuFamily): DriverRecommendation {

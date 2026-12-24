@@ -31,7 +31,7 @@ fun CheatScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     LazyColumn(modifier) {
         item {
             SectionCard("自動搜尋金手指") {
-                Text("選擇 ROM 後，會用 CRC32 / 遊戲代碼 / Title ID 比對 libretro-database 與 CTRPF 資料庫。",
+                Text("選擇 ROM 後，會用 CRC32 / 遊戲代碼 / Title ID 比對 libretro-database 、CTRPF 與 WiiRD 資料庫。",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
                 Button(onClick = { pickRom.launch(arrayOf("*/*")) }, enabled = !s.busy) { Text("選擇 ROM") }
                 if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -70,8 +70,7 @@ fun CheatScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         }
         item {
             SectionCard("記憶體搜尋") {
-                Text("遊戲執行中才能使用：輸入目前數值（例如生命 100）→ 數值改變後再篩選 → 剩下的位址可鎖定，或轉成金手指碼。" +
-                    "核心邏輯（MemorySearch / CheatCodeEncoder）已完成，等模擬核心接上後開放。",
+                Text("遊戲執行中才能使用：輸入目前數值（例如生命 100）→ 數值改變後再篩選 → 剩下的位址可鎖定，或轉成金手指碼。在遊戲選單的「記憶體搜尋」分頁使用。",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
         }

@@ -52,17 +52,69 @@ object GameIdentifier {
         val candidates = listOfNotNull(byExt) + GameSystem.entries.filter { it != byExt }
         for (sys in candidates) {
             val id = when (sys) {
+                GameSystem.NES -> identifyNes(rom, head)
+                GameSystem.SNES -> identifySnes(rom)
                 GameSystem.GB, GameSystem.GBC -> identifyGb(head)
                 GameSystem.GBA -> identifyGba(head)
                 GameSystem.NDS -> identifyNds(head)
                 GameSystem.N3DS -> identify3ds(rom, head)
+                GameSystem.GC, GameSystem.WII -> identifyDisc(rom, sys)
+                GameSystem.SWITCH -> SwitchFile.identify(rom)
             } ?: continue
             // 副檔名不符但 header 也無效時，不要冒然認定
             if (!id.headerValid && sys != byExt) continue
-            val crc = id.crc32 ?: if (computeCrc && id.system != GameSystem.N3DS) Checksums.crc32(rom.openStream()) else null
+            val crc = id.crc32 ?: if (computeCrc && id.system != GameSystem.N3DS && id.system.hasCheatTools && !id.system.discBased) romCrc(rom, id.system) else null
             return id.copy(crc32 = crc)
         }
         return null
+    }
+
+    /** No-Intro 的 SFC DAT 以「沒有 512 bytes 拷貝機檔頭」的內容計算 CRC */
+    private fun romCrc(rom: RomSource, system: GameSystem): Long {
+        val skip = if (system == GameSystem.SNES) copierHeaderSize(rom) else 0L
+        return Checksums.crc32(rom.openStream(), skip)
+    }
+
+    private fun copierHeaderSize(rom: RomSource): Long = if (rom.size % 1024 == 512L) 512L else 0L
+
+    internal fun identifyNes(rom: RomSource, h: ByteArray): GameIdentity? {
+        val valid = h.startsWith("NES\u001A") || h.startsWith("FDS\u001A") || h.startsWith("UNIF") ||
+            h.startsWith("\u0001*NINTENDO-HVC*")
+        if (!valid) return null
+        // 卡帶裡沒有遊戲名稱，用檔名
+        return GameIdentity(GameSystem.NES, rom.fileName.substringBeforeLast('.'), null, null, null, headerValid = true)
+    }
+
+    /** SFC 沒有 magic：以「checksum + 補數 = 0xFFFF」判斷 LoROM / HiROM / ExHiROM 檔頭位置 */
+    internal fun identifySnes(rom: RomSource): GameIdentity? {
+        if (rom.size < 0x8000) return null
+        val base = copierHeaderSize(rom)
+        val fileTitle = rom.fileName.substringBeforeLast('.')
+        for (off in longArrayOf(0x7FC0, 0xFFC0, 0x40FFC0)) {
+            val h = rom.read(base + off, 0x40)
+            if (h.size < 0x40) continue
+            val sum = h.u16le(0x1E)
+            if (sum == 0 || (sum xor h.u16le(0x1C)) != 0xFFFF) continue
+            // 日文標題是半形片假名，ascii() 會變成一串問號，這時改用檔名
+            val title = h.ascii(0, 21).takeIf { it.isNotBlank() && '?' !in it } ?: fileTitle
+            return GameIdentity(GameSystem.SNES, title, null, null, null, headerValid = true)
+        }
+        return GameIdentity(GameSystem.SNES, fileTitle, null, null, null, headerValid = false)
+    }
+
+    internal fun identifyDisc(rom: RomSource, requested: GameSystem): GameIdentity? {
+        val d = DiscHeader.read(rom)
+        if (d == null) {
+            // WAD（WiiWare / VC）：檔頭長度 0x20 + 類型 "Is" / "ib"
+            val h = rom.read(0, 8)
+            val wad = requested == GameSystem.WII && h.size == 8 && h.u32be(0) == 0x20L && h.ascii(4, 2) in setOf("Is", "ib")
+            val title = rom.fileName.substringBeforeLast('.')
+            // .dol 是自製程式，沒有遊戲代碼
+            val dol = requested == GameSystem.GC && rom.fileName.endsWith(".dol", ignoreCase = true)
+            return if (wad || dol) GameIdentity(requested, title, null, null, null, true) else null
+        }
+        val title = d.title.ifBlank { rom.fileName.substringBeforeLast('.') }
+        return GameIdentity(d.system, title, d.gameId, null, null, headerValid = true)
     }
 
     internal fun identifyGb(h: ByteArray): GameIdentity? {

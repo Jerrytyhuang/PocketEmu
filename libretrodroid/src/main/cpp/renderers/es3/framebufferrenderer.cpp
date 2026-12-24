@@ -72,12 +72,31 @@ void FramebufferRenderer::setPixelFormat(int pixelFormat) {
     // TODO... Here we should handle 32bit framebuffers.
 }
 
+// PocketEmu：立即重建緩衝區並保留目前畫面。原本延後到下一個新畫面才重建，但核心在靜止畫面時
+// 只送「重複畫面」，會一直停在舊尺寸（Dolphin 切換內部解析度時只看得到四分之一）。
 void FramebufferRenderer::updateRenderedResolution(unsigned int width, unsigned int height) {
-    if (this->width != width || this->height != height) {
-        this->width = width;
-        this->height = height;
-        isDirty = true;
+    if (this->width == width && this->height == height) return;
+
+    auto oldWidth = (GLint) this->width, oldHeight = (GLint) this->height;
+    auto oldFramebuffer = std::move(framebuffer);
+    this->width = width;
+    this->height = height;
+    initializeBuffers();
+
+    if (oldFramebuffer) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, oldFramebuffer->framebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer->framebuffer);
+        glBlitFramebuffer(0, 0, oldWidth, oldHeight, 0, 0, (GLint) width, (GLint) height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        ES3Utils::deleteFramebuffer(std::move(oldFramebuffer));
     }
+}
+
+std::pair<float, float> FramebufferRenderer::getContentScale() {
+    auto scale = [](int frame, unsigned buffer) {
+        return frame > 0 && buffer > 0 && (unsigned) frame < buffer ? (float) frame / (float) buffer : 1.0F;
+    };
+    return { scale(lastFrameSize.first, width), scale(lastFrameSize.second, height) };
 }
 
 bool FramebufferRenderer::rendersInVideoCallback() {

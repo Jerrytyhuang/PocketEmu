@@ -212,12 +212,46 @@ class GLRetroView(
     fun readMemory(id: Int = MEMORY_SYSTEM_RAM, useEmulationThread: Boolean = true): ByteArray =
         runOnEmulationThread(useEmulationThread) { LibretroDroid.readMemory(id) }
 
+    /** 只讀一小段，不必複製整塊記憶體；超出範圍回傳空陣列 */
+    fun peekMemory(id: Int, offset: Long, size: Int): ByteArray = LibretroDroid.peekMemory(id, offset, size)
+
     fun writeMemory(id: Int, offset: Long, data: ByteArray, useEmulationThread: Boolean = true): Boolean =
         runOnEmulationThread(useEmulationThread) { LibretroDroid.writeMemory(id, offset, data) }
 
     /** 每幀在 retro_run() 之後寫入（鎖定生命值等）。傳空清單即取消。 */
     fun setMemoryPatches(id: Int, patches: List<Pair<Long, ByteArray>>) {
         LibretroDroid.setMemoryPatches(id, patches.map { it.first }.toLongArray(), patches.map { it.second }.toTypedArray())
+    }
+
+    private val secondary = SecondaryScreen()
+
+    /**
+     * 雙螢幕掌機：把來源畫面的 [second] 畫到另一個螢幕的 [surface]，本 view 只顯示 [main]。
+     * 要在核心載入前或後呼叫都可以；surface 失效前必須呼叫 [detachSecondaryScreen]。
+     */
+    fun attachSecondaryScreen(surface: android.view.Surface, width: Int, height: Int, main: RectF, second: RectF) = queueEvent {
+        secondary.attach(surface, width, height)
+        LibretroDroid.setScreenCrops(
+            main.left, main.top, main.width(), main.height(),
+            second.left, second.top, second.width(), second.height(),
+        )
+    }
+
+    /** 會等 GL 執行緒釋放 surface（最多 500ms），才能安全地從 surfaceDestroyed 返回 */
+    fun detachSecondaryScreen() {
+        val latch = CountDownLatch(1)
+        queueEvent {
+            secondary.detach()
+            LibretroDroid.setScreenCrops(0f, 0f, 1f, 1f, 0f, 0f, 1f, 1f)
+            latch.countDown()
+        }
+        latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /** 第二螢幕的觸控，座標為 0～1；[down] = false 表示放開 */
+    fun sendSecondaryTouch(x: Float, y: Float, down: Boolean) {
+        if (down) LibretroDroid.onSecondaryTouchEvent(clamp(2f * x - 1f, -1f, 1f), clamp(2f * y - 1f, -1f, 1f))
+        else LibretroDroid.onTouchEvent(TOUCH_EVENT_OUTSIDE.x, TOUCH_EVENT_OUTSIDE.y)
     }
 
     fun reset(useEmulationThread: Boolean = true) = runOnEmulationThread(useEmulationThread) {
@@ -348,6 +382,7 @@ class GLRetroView(
             if (isEmulationReady) {
                 val start = System.nanoTime()
                 LibretroDroid.step(this@GLRetroView)
+                secondary.render()
                 // PocketEmu：每幀耗時回報（在 GL 執行緒呼叫），用於 ADPF 效能提示
                 frameTimeListener?.invoke(System.nanoTime() - start)
                 // PocketEmu：原本每幀都 launch 一個 coroutine 發送事件；改為只發第一幀，減少主執行緒負擔
@@ -541,6 +576,8 @@ class GLRetroView(
     companion object {
         const val MEMORY_SAVE_RAM = 0
         const val MEMORY_SYSTEM_RAM = 2
+        /** 加上索引 = 核心公開的第 n 塊記憶體（與 libretrodroid.h 相同） */
+        const val MEMORY_MAP_BASE = 0x1000
 
         private val TAG_LOG = GLRetroView::class.java.simpleName
 

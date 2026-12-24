@@ -1,5 +1,7 @@
 package app.pocketemu.core.layout
 
+import app.pocketemu.core.model.GameSystem
+
 /** 像素座標的矩形（與 Android Rect 相同：右、下不含） */
 data class PxRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
@@ -81,5 +83,24 @@ object GameLayoutCalculator {
             padScale = 1f,
             padOverlay = false,
         )
+    }
+}
+
+/** 畫面中的一塊（0～1，原點左上） */
+data class CropRect(val x: Float, val y: Float, val width: Float, val height: Float)
+
+/**
+ * 雙螢幕掌機（AYN Thor 等）：核心輸出的是上下兩個畫面疊在一起的一張圖，
+ * 把上半部放到主螢幕、下半部放到第二螢幕。
+ */
+data class DualScreenSplit(val main: CropRect, val second: CropRect) {
+    companion object {
+        fun forSystem(system: GameSystem): DualScreenSplit? = when (system) {
+            // 256×192 ×2
+            GameSystem.NDS -> DualScreenSplit(CropRect(0f, 0f, 1f, 0.5f), CropRect(0f, 0.5f, 1f, 0.5f))
+            // 上 400×240；下 320×240 置中，左右各留 40
+            GameSystem.N3DS -> DualScreenSplit(CropRect(0f, 0f, 1f, 0.5f), CropRect(0.1f, 0.5f, 0.8f, 0.5f))
+            else -> null
+        }
     }
 }

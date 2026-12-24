@@ -6,9 +6,14 @@ pluginManagement {
     }
 }
 
+// 私人版本：local.properties 的 eden.maven 指向本機編譯的 Eden 函式庫（app.pocketemu.local:eden）。沒設定就不會編進 App
+val edenMaven: String? = file("local.properties").takeIf { it.exists() }
+    ?.let { f -> java.util.Properties().apply { f.inputStream().use(::load) }.getProperty("eden.maven") }
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        if (edenMaven != null) maven { url = uri(edenMaven); content { includeGroup("app.pocketemu.local") } }
         google()
         mavenCentral()
     }

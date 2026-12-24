@@ -1,15 +1,14 @@
 package app.pocketemu
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pocketemu.core.cheats.Cheat
 import app.pocketemu.core.cheats.CheatCandidate
 import app.pocketemu.core.cheats.CheatFinder
-import app.pocketemu.core.cheats.CheatFormat
-import app.pocketemu.core.cheats.ChtFormat
-import app.pocketemu.core.cheats.GatewayFormat
+import app.pocketemu.core.cheats.CheatFile
 import app.pocketemu.core.gpu.DriverCatalog
 import app.pocketemu.core.gpu.DriverChoice
 import app.pocketemu.core.gpu.DriverPackage
@@ -26,7 +25,8 @@ import app.pocketemu.core.storage.RestoreReport
 import app.pocketemu.core.storage.StorageLayout
 import app.pocketemu.core.storage.writeText
 import app.pocketemu.device.AndroidGpuProbe
-import app.pocketemu.external.AzaharLauncher
+import app.pocketemu.external.ExternalEmulator
+import app.pocketemu.external.ExternalEmulators
 import app.pocketemu.library.RomEntry
 import app.pocketemu.library.RomFolderStore
 import app.pocketemu.library.RomScanner
@@ -54,8 +54,11 @@ data class LibraryState(
     val folderUri: Uri? = null,
     val roms: List<RomEntry> = emptyList(),
     val scanning: Boolean = false,
-    val azaharVersion: String? = null,
-    val azaharProgress: Int? = null,
+    /** 已安裝的外部模擬器 → 版本 */
+    val external: Map<ExternalEmulator, String> = emptyMap(),
+    /** 下載進度（%）；0 表示大小未知，null 表示沒有在下載 */
+    val downloading: Int? = null,
+    val externalMessage: String? = null,
     val message: String? = null,
 )
 
@@ -91,7 +94,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val library: StateFlow<LibraryState> = _library
 
     init {
-        refreshAzahar()
+        refreshExternal()
         romFolderStore.folderUri?.let { scanRoms() }
         viewModelScope.launch {
             val info = withContext(Dispatchers.Default) { AndroidGpuProbe.probe(getApplication()) }
@@ -186,31 +189,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshAzahar() {
-        _library.update { it.copy(azaharVersion = AzaharLauncher.installedVersion(getApplication())) }
+    fun refreshExternal() {
+        val map = ExternalEmulator.entries.mapNotNull { e -> ExternalEmulators.installedVersion(getApplication(), e)?.let { e to it } }.toMap()
+        _library.update { it.copy(external = map) }
     }
 
-    fun launchInAzahar(uri: Uri) {
-        if (!AzaharLauncher.launch(getApplication(), uri)) {
-            _library.update { it.copy(message = "無法啟動 Azahar，請先安裝。") }
+    fun launchExternal(e: ExternalEmulator, uri: Uri) {
+        if (!ExternalEmulators.launch(getApplication(), e, uri)) _library.update { it.copy(message = "無法啟動 ${e.displayName}，請確認已安裝。") }
+    }
+
+    fun installExternal(e: ExternalEmulator) {
+        e.website?.let { site ->
+            runCatching { getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return
         }
-    }
-
-    fun installAzahar() {
-        _library.update { it.copy(azaharProgress = 0, message = "查詢 Azahar 最新版…") }
+        _library.update { it.copy(downloading = 0, externalMessage = "查詢 ${e.displayName} 最新版…") }
         viewModelScope.launch {
             val r = runCatching {
                 withContext(Dispatchers.IO) {
-                    val rel = AzaharLauncher.latestRelease(http)
-                    _library.update { it.copy(message = "下載 Azahar ${rel.tag}（${rel.size / 1048576} MB）…") }
-                    AzaharLauncher.download(getApplication(), http, rel) { p -> _library.update { it.copy(azaharProgress = p) } } to rel
+                    val rel = ExternalEmulators.latestRelease(http, e)!!
+                    _library.update { it.copy(externalMessage = "下載 ${e.displayName} ${rel.tag}…") }
+                    ExternalEmulators.download(getApplication(), http, rel) { p -> _library.update { it.copy(downloading = p) } } to rel
                 }
             }
             r.onSuccess { (apk, rel) ->
-                _library.update { it.copy(azaharProgress = null, message = "Azahar ${rel.tag} 下載完成，請在系統畫面確認安裝。") }
-                runCatching { AzaharLauncher.install(getApplication(), apk) }
-                    .onFailure { e -> _library.update { it.copy(message = "無法開啟安裝程式：${e.message}") } }
-            }.onFailure { e -> _library.update { it.copy(azaharProgress = null, message = "下載失敗：${e.message}") } }
+                _library.update { it.copy(downloading = null, externalMessage = "${e.displayName} ${rel.tag} 下載完成，請在系統畫面確認安裝。") }
+                runCatching { ExternalEmulators.install(getApplication(), apk) }
+                    .onFailure { x -> _library.update { it.copy(externalMessage = "無法開啟安裝程式：${x.message}") } }
+            }.onFailure { x -> _library.update { it.copy(downloading = null, externalMessage = "下載失敗：${x.message}") } }
         }
     }
 
@@ -262,7 +268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val r = runCatching {
                 withContext(Dispatchers.IO) {
                     val id = UriRomSource(getApplication(), uri).use { GameIdentifier.identify(it) }
-                        ?: error("無法辨識這個檔案（支援 .gb/.gbc/.gba/.nds/.3ds/.cci/.cxi）")
+                        ?: error("無法辨識這個檔案（支援 .nes/.fds/.sfc/.smc/.gb/.gbc/.gba/.nds/.3ds/.cci/.cxi/.iso/.rvz/.wbfs）")
                     _cheat.update { it.copy(identity = id, message = "搜尋金手指資料庫…") }
                     id to cheatFinder.findCandidates(id)
                 }
@@ -299,9 +305,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     val tree = rootStore.openTree() ?: error("請先在「存檔」分頁選擇資料夾")
                     val path = StorageLayout.cheatFile(id)
-                    val text = if (id.system == GameSystem.N3DS || s.cheats.firstOrNull()?.format == CheatFormat.GATEWAY_AR)
-                        GatewayFormat.write(s.cheats) else ChtFormat.write(s.cheats)
-                    tree.writeText(path, text)
+                    tree.writeText(path, CheatFile.write(id.system, s.cheats))
                     path
                 }
             }

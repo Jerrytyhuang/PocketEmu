@@ -47,10 +47,17 @@ class ByteArrayRomSource(override val fileName: String, private val data: ByteAr
 }
 
 object Checksums {
-    fun crc32(stream: InputStream): Long {
+    /** @param skip 略過開頭的 bytes 數（例如 SFC 拷貝機檔頭） */
+    fun crc32(stream: InputStream, skip: Long = 0): Long {
         val crc = CRC32()
         val buf = ByteArray(1 shl 16)
         stream.use {
+            var left = skip
+            while (left > 0) {
+                val n = it.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
+                if (n < 0) break
+                left -= n
+            }
             while (true) {
                 val n = it.read(buf)
                 if (n < 0) break

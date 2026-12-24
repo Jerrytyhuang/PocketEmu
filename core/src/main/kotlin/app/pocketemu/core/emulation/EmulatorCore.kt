@@ -65,9 +65,40 @@ object CoreRegistry {
         packageName = "org.azahar_emu.azahar",
     )
 
-    val all = listOf(MGBA, MELONDS_DS, CITRA, AZAHAR)
+    val FCEUMM = CoreDescriptor(
+        "fceumm", "FCEUmm", CoreBackend.LIBRETRO, setOf(GameSystem.NES),
+        "libfceumm_libretro_android.so", "GPL-2.0-or-later", "https://github.com/libretro/libretro-fceumm",
+    )
+    /** SFC 不用 snes9x：它的授權限「非商業」，與 GPLv3 不相容。bsnes 主線核心不開放 SRAM / WRAM，所以用 mercury 分支 */
+    val BSNES = CoreDescriptor(
+        "bsnes_mercury", "bsnes-mercury", CoreBackend.LIBRETRO, setOf(GameSystem.SNES),
+        "libbsnes_mercury_libretro_android.so", "GPL-3.0", "https://github.com/libretro/bsnes-mercury",
+    )
+    /** 內建 GameCube / Wii（OpenGL ES）。需要 assets/dolphin-sys.zip 的 Sys 資料夾 */
+    val DOLPHIN_CORE = CoreDescriptor(
+        "dolphin_libretro", "Dolphin（內建）", CoreBackend.LIBRETRO, setOf(GameSystem.GC, GameSystem.WII),
+        "libdolphin_libretro_android.so", "GPL-2.0-or-later", "https://github.com/libretro/dolphin",
+    )
+    /** 外部 GameCube / Wii（可用 Vulkan） */
+    val DOLPHIN = CoreDescriptor(
+        "dolphin", "Dolphin（外部）", CoreBackend.EXTERNAL_APP, setOf(GameSystem.GC, GameSystem.WII),
+        null, "GPL-2.0-or-later", "https://github.com/dolphin-emu/dolphin",
+        packageName = "org.dolphinemu.dolphinemu",
+    )
+    /** 外部 Nintendo Switch */
+    val EDEN = CoreDescriptor(
+        "eden", "Eden（外部）", CoreBackend.EXTERNAL_APP, setOf(GameSystem.SWITCH),
+        null, "GPL-3.0-or-later", "https://git.eden-emu.dev/eden-emu/eden",
+        packageName = "dev.eden.eden_emulator",
+    )
 
-    /** 預設的內建核心 */
+    val all = listOf(FCEUMM, BSNES, MGBA, MELONDS_DS, CITRA, DOLPHIN_CORE, AZAHAR, DOLPHIN, EDEN)
+
+    /** 預設的內建核心；Switch 沒有 libretro 核心 */
     fun builtinFor(system: GameSystem): CoreDescriptor =
-        all.first { system in it.systems && it.backend == CoreBackend.LIBRETRO }
+        all.firstOrNull { system in it.systems && it.backend == CoreBackend.LIBRETRO }
+            ?: error("${system.displayName} 沒有內建核心，請用 ${externalFor(system)?.displayName} 開啟")
+
+    fun externalFor(system: GameSystem): CoreDescriptor? =
+        all.firstOrNull { system in it.systems && it.backend == CoreBackend.EXTERNAL_APP }
 }

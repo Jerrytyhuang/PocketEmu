@@ -50,7 +50,7 @@ void VideoLayout::updateForegroundVertices() {
     float screenW = screenWidth * viewportRect.getWidth();
     float screenH = screenHeight * viewportRect.getHeight();
     float screenAspect = screenW / screenH;
-    float contentAspect = aspectRatio;
+    float contentAspect = aspectRatio * sourceCrop.getWidth() / sourceCrop.getHeight();
 
     float scaleX = viewportRect.getWidth();
     float scaleY = viewportRect.getHeight();
@@ -204,6 +204,17 @@ void VideoLayout::updateRotation(float rotation) {
     updateBuffers();
 }
 
+void VideoLayout::updateSourceCrop(Rect crop) {
+    this->sourceCrop = crop;
+    // 材質座標 v=0 在一般核心是畫面頂端；bottomLeftOrigin（硬體繪圖）則是底端
+    float top = bottomLeftOrigin ? 1.0F - crop.getY() - crop.getHeight() : crop.getY();
+    for (size_t i = 0; i < textureCoordinates.size(); i += 2) {
+        croppedTextureCoordinates[i] = crop.getX() + textureCoordinates[i] * crop.getWidth();
+        croppedTextureCoordinates[i + 1] = top + textureCoordinates[i + 1] * crop.getHeight();
+    }
+    updateBuffers();
+}
+
 std::pair<float, float> VideoLayout::getRelativePosition(float touchX, float touchY) {
     float xMin = std::numeric_limits<float>::max();
     float xMax = std::numeric_limits<float>::lowest();
@@ -228,7 +239,10 @@ std::pair<float, float> VideoLayout::getRelativePosition(float touchX, float tou
 
     LOGD("Computed relative touch position: %.2f, %.2f", relativeX, relativeY);
 
-    return {relativeX, relativeY};
+    return {
+        sourceCrop.getX() + relativeX * sourceCrop.getWidth(),
+        sourceCrop.getY() + relativeY * sourceCrop.getHeight()
+    };
 }
 
 void VideoLayout::updateRelativeForegroundBounds() {

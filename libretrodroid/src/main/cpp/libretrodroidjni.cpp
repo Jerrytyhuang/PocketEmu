@@ -330,6 +330,34 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_onTouchEve
     LibretroDroid::getInstance().onTouchEvent(xAxis, yAxis);
 }
 
+// PocketEmu：雙螢幕
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_onSecondaryTouchEvent(
+    JNIEnv* env,
+    jclass obj,
+    jfloat xAxis,
+    jfloat yAxis
+) {
+    LibretroDroid::getInstance().onSecondaryTouchEvent(xAxis, yAxis);
+}
+
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_renderSecondary(
+    JNIEnv* env,
+    jclass obj,
+    jint width,
+    jint height
+) {
+    LibretroDroid::getInstance().renderSecondary(width, height);
+}
+
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setScreenCrops(
+    JNIEnv* env,
+    jclass obj,
+    jfloat mx, jfloat my, jfloat mw, jfloat mh,
+    jfloat sx, jfloat sy, jfloat sw, jfloat sh
+) {
+    LibretroDroid::getInstance().setScreenCrops(Rect(mx, my, mw, mh), Rect(sx, sy, sw, sh));
+}
+
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_onKeyEvent(
     JNIEnv* env,
     jclass obj,
@@ -626,6 +654,13 @@ JNIEXPORT jlong JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getMemory
         LOGE("Error in getMemorySize: %s", exception.what());
         return 0;
     }
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_peekMemory(JNIEnv* env, jclass obj, jint id, jlong offset, jint size) {
+    auto data = LibretroDroid::getInstance().peekMemory((unsigned) id, (size_t) offset, (size_t) size);
+    jbyteArray result = env->NewByteArray((jsize) data.size());
+    if (!data.empty()) env->SetByteArrayRegion(result, 0, (jsize) data.size(), data.data());
+    return result;
 }
 
 JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_readMemory(JNIEnv* env, jclass obj, jint id) {

@@ -6,6 +6,8 @@
     <!-- 安裝 Azahar（外部 3DS 模擬器） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 專注模式：遊戲時開啟勿擾（要使用者另外在系統設定授權） -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- 選用：讓大型 3DS ROM 不必複製到快取（使用者在設定中手動開啟） -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         xmlns:tools="http://schemas.android.com/tools"
@@ -16,9 +18,14 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
-    <!-- Android 11+ 套件可見性：偵測 Azahar 是否已安裝 -->
+    <!-- Android 11+ 套件可見性：偵測外部模擬器是否已安裝 -->
     <queries>
         <package android:name="org.azahar_emu.azahar" />
+        <package android:name="org.dolphinemu.dolphinemu" />
+        <package android:name="dev.eden.eden_emulator" />
+        <package android:name="dev.eden.eden_emulator.nightly" />
+        <package android:name="dev.legacy.eden_emulator" />
+        <package android:name="com.miHoYo.Yuanshen" />
     </queries>
 
     <application
@@ -27,6 +34,7 @@
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:isGame="true"
+        android:largeHeap="true"
         android:appCategory="game"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -57,5 +65,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- 內建 Eden 的專注模式，只在 :eden 行程啟動時執行 -->
+        <provider
+            android:name=".external.EdenFocusProvider"
+            android:authorities="${applicationId}.edenfocus"
+            android:process=":eden"
+            android:exported="false" />
     </application>
 </manifest>

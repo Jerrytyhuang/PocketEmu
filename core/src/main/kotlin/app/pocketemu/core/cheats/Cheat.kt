@@ -5,6 +5,9 @@ enum class CheatFormat {
     LIBRETRO_CHT,
     /** 3DS Gateway / Action Replay（Azahar 讀取 cheats/<TitleID>.txt） */
     GATEWAY_AR,
+    /** GameCube / Wii，Dolphin 遊戲設定檔的 [ActionReplay] / [Gecko] */
+    ACTION_REPLAY,
+    GECKO,
     /** 本 App 記憶體搜尋產生的直接寫入，由前端每幀套用 */
     MEMORY_PATCH,
 }

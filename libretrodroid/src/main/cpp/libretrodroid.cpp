@@ -91,6 +91,7 @@ void LibretroDroid::updateAudioSampleRateMultiplier() {
 // TODO... Do we really need this?
 void LibretroDroid::resetGlobalVariables() {
     core = nullptr;
+    memoryPatches.clear();
     audio = nullptr;
     video = nullptr;
     fpsSync = nullptr;
@@ -219,6 +220,8 @@ void LibretroDroid::onSurfaceCreated() {
     );
 
     video = std::unique_ptr<Video>(newVideo);
+    video->getLayout().updateSourceCrop(mainCrop);
+    video->getSecondaryLayout().updateSourceCrop(secondCrop);
 
     if (Environment::getInstance().getHwContextReset() != nullptr) {
         Environment::getInstance().getHwContextReset()();
@@ -286,16 +289,17 @@ void LibretroDroid::create(
 
     core = std::make_unique<Core>(soFilePath);
 
+    // PocketEmu：要在 retro_set_environment 之前設定，Dolphin 會在那時讀取並快取所有選項
+    std::for_each(variables.begin(), variables.end(), [&](const Variable& v) {
+        updateVariable(v);
+    });
+
     core->retro_set_video_refresh(&callback_hw_video_refresh);
     core->retro_set_environment(&Environment::callback_environment);
     core->retro_set_audio_sample(&callback_audio_sample);
     core->retro_set_audio_sample_batch(&callback_set_audio_sample_batch);
     core->retro_set_input_poll(&callback_retro_set_input_poll);
     core->retro_set_input_state(&callback_set_input_state);
-
-    std::for_each(variables.begin(), variables.end(), [&](const Variable& v) {
-        updateVariable(v);
-    });
 
     core->retro_init();
 
@@ -420,6 +424,7 @@ void LibretroDroid::destroy() {
 
     video = nullptr;
     core = nullptr;
+    memoryPatches.clear();
     rumble = nullptr;
     fpsSync = nullptr;
     audio = nullptr;
@@ -461,6 +466,11 @@ void LibretroDroid::step() {
     for (size_t i = 0; !paused && i < frames * frameSpeed; i++) {
         core->retro_run();
         applyMemoryPatches();
+    }
+
+    // 核心不一定會主動通知（Dolphin 第一次設定更新率時不會），所以定期檢查
+    if (Environment::getInstance().isUseHwAcceleration() && ++timingCheckCounter % 30 == 0) {
+        refreshTimingIfChanged();
     }
 
     if (video && !video->rendersInVideoCallback()) {
@@ -609,19 +619,47 @@ void LibretroDroid::afterGameLoad() {
     struct retro_system_av_info system_av_info {};
     core->retro_get_system_av_info(&system_av_info);
 
-    fpsSync = std::make_unique<FPSSync>(system_av_info.timing.fps, screenRefreshRate);
+    applyTiming(system_av_info.timing);
 
-    double inputSampleRate = system_av_info.timing.sample_rate * fpsSync->getTimeStretchFactor();
+    defaultAspectRatio = findDefaultAspectRatio(system_av_info);
+
+    // PocketEmu：與 RetroArch 一樣在載入後指定控制器；Dolphin 沒收到就等於沒插手把。只有 1P
+    if (Environment::getInstance().isUseHwAcceleration()) {
+        auto ports = (unsigned) std::min<size_t>(Environment::getInstance().getControllers().size(), 4);
+        for (unsigned port = 0; port < ports; ++port) {
+            core->retro_set_controller_port_device(port, port == 0 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+        }
+    }
+}
+
+void LibretroDroid::applyTiming(const retro_system_timing& timing) {
+    currentTiming = timing;
+    fpsSync = std::make_unique<FPSSync>(timing.fps, screenRefreshRate);
+
+    double inputSampleRate = timing.sample_rate * fpsSync->getTimeStretchFactor();
 
     audio = std::make_unique<Audio>(
         (int32_t) std::lround(inputSampleRate),
-        system_av_info.timing.fps,
+        timing.fps,
         preferLowLatencyAudio
     );
 
     updateAudioSampleRateMultiplier();
+}
 
-    defaultAspectRatio = findDefaultAspectRatio(system_av_info);
+// PocketEmu：Dolphin 開機後才知道實際更新率（50 / 60 Hz），遊戲中也可能切換
+void LibretroDroid::refreshTimingIfChanged() {
+    struct retro_system_av_info info {};
+    core->retro_get_system_av_info(&info);
+    if (info.timing.fps < 1.0 || info.timing.sample_rate < 1.0) return;
+    if (std::abs(info.timing.fps - currentTiming.fps) < 0.5 &&
+        std::abs(info.timing.sample_rate - currentTiming.sample_rate) < 100.0) return;
+
+    LOGI("Timing changed: %.3f fps -> %.3f fps", currentTiming.fps, info.timing.fps);
+    applyTiming(info.timing);
+    fpsSync->reset();
+    // input 只在 resume 與 pause 之間存在，用它判斷是否正在執行
+    if (input) audio->start();
 }
 
 float LibretroDroid::findDefaultAspectRatio(const retro_system_av_info& system_av_info) {
@@ -636,6 +674,35 @@ float LibretroDroid::findDefaultAspectRatio(const retro_system_av_info& system_a
 void LibretroDroid::handleRumbleUpdates(const std::function<void(int, float, float)> &handler) {
     if (rumble && rumbleEnabled) {
         rumble->handleRumbleUpdates(handler);
+    }
+}
+
+void LibretroDroid::setScreenCrops(Rect mainCrop, Rect secondCrop) {
+    std::lock_guard<std::mutex> lock(coreLock);
+
+    this->mainCrop = mainCrop;
+    this->secondCrop = secondCrop;
+    if (video) {
+        video->getLayout().updateSourceCrop(mainCrop);
+        video->getSecondaryLayout().updateSourceCrop(secondCrop);
+    }
+}
+
+void LibretroDroid::renderSecondary(unsigned int width, unsigned int height) {
+    std::lock_guard<std::mutex> lock(coreLock);
+    if (!video) return;
+
+    auto& layout = video->getSecondaryLayout();
+    if (layout.getScreenWidth() != (int) width || layout.getScreenHeight() != (int) height) {
+        layout.updateScreenSize(width, height);
+    }
+    video->renderSecondaryFrame();
+}
+
+void LibretroDroid::onSecondaryTouchEvent(float xAxis, float yAxis) {
+    if (input && video) {
+        auto [x, y] = video->getSecondaryLayout().getRelativePosition(xAxis, yAxis);
+        input->onMotionEvent(0, Input::MOTION_SOURCE_POINTER, x, y);
     }
 }
 
@@ -661,27 +728,39 @@ namespace libretrodroid {
 
 // ---------------- PocketEmu additions ----------------
 
+// id >= MEMORY_MAP_BASE：核心以 SET_MEMORY_MAPS 公開的第 n 塊記憶體（例如 Wii 的 MEM2）
+std::pair<int8_t*, size_t> LibretroDroid::memoryRegion(unsigned id) {
+    if (!core) return {nullptr, 0};
+    if (id >= MEMORY_MAP_BASE) return Environment::getInstance().getMemoryMap(id - MEMORY_MAP_BASE);
+    auto* data = (int8_t*) core->retro_get_memory_data(id);
+    return {data, data == nullptr ? 0 : core->retro_get_memory_size(id)};
+}
+
 size_t LibretroDroid::getMemorySize(unsigned id) {
     std::lock_guard<std::mutex> lock(coreLock);
-    if (core->retro_get_memory_data(id) == nullptr) return 0;
-    return core->retro_get_memory_size(id);
+    return memoryRegion(id).second;
 }
 
 std::vector<int8_t> LibretroDroid::readMemory(unsigned id) {
     std::lock_guard<std::mutex> lock(coreLock);
-    auto* source = (int8_t*) core->retro_get_memory_data(id);
-    size_t size = core->retro_get_memory_size(id);
+    auto [source, size] = memoryRegion(id);
     if (source == nullptr || size == 0) return {};
     return std::vector<int8_t>(source, source + size);
 }
 
 bool LibretroDroid::writeMemory(unsigned id, size_t offset, const int8_t* data, size_t size) {
     std::lock_guard<std::mutex> lock(coreLock);
-    auto* target = (int8_t*) core->retro_get_memory_data(id);
-    size_t total = core->retro_get_memory_size(id);
+    auto [target, total] = memoryRegion(id);
     if (target == nullptr || offset + size > total) return false;
     memcpy(target + offset, data, size);
     return true;
+}
+
+std::vector<int8_t> LibretroDroid::peekMemory(unsigned id, size_t offset, size_t size) {
+    std::lock_guard<std::mutex> lock(coreLock);
+    auto [source, total] = memoryRegion(id);
+    if (source == nullptr || offset + size > total) return {};
+    return std::vector<int8_t>(source + offset, source + offset + size);
 }
 
 void LibretroDroid::setPaused(bool value) {
@@ -691,18 +770,18 @@ void LibretroDroid::setPaused(bool value) {
 
 void LibretroDroid::setMemoryPatches(unsigned id, std::vector<std::pair<size_t, std::vector<int8_t>>> patches) {
     std::lock_guard<std::mutex> lock(coreLock);
-    memoryPatchId = id;
-    memoryPatches = std::move(patches);
+    if (patches.empty()) memoryPatches.erase(id);
+    else memoryPatches[id] = std::move(patches);
 }
 
 // 只能由 step() 呼叫：step() 已持有 coreLock（std::mutex 不可重入，這裡不能再上鎖）
 void LibretroDroid::applyMemoryPatches() {
-    if (memoryPatches.empty()) return;
-    auto* target = (int8_t*) core->retro_get_memory_data(memoryPatchId);
-    size_t total = core->retro_get_memory_size(memoryPatchId);
-    if (target == nullptr) return;
-    for (auto& [offset, bytes] : memoryPatches) {
-        if (offset + bytes.size() <= total) memcpy(target + offset, bytes.data(), bytes.size());
+    for (auto& [id, patches] : memoryPatches) {
+        auto [target, total] = memoryRegion(id);
+        if (target == nullptr) continue;
+        for (auto& [offset, bytes] : patches) {
+            if (offset + bytes.size() <= total) memcpy(target + offset, bytes.data(), bytes.size());
+        }
     }
 }
 

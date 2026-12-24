@@ -1,5 +1,22 @@
 package app.pocketemu.core.cheats
 
+import app.pocketemu.core.model.GameSystem
+
+/** 依主機選擇存檔格式（與 StorageLayout.cheatFile 對應） */
+object CheatFile {
+    fun parse(system: GameSystem, text: String): List<Cheat> = when {
+        system == GameSystem.N3DS -> GatewayFormat.parse(text)
+        system.discBased -> DolphinCheats.parseIni(text)
+        else -> ChtFormat.parse(text)
+    }
+
+    fun write(system: GameSystem, cheats: List<Cheat>): String = when {
+        system == GameSystem.N3DS -> GatewayFormat.write(cheats)
+        system.discBased -> DolphinCheats.writeIni(cheats)
+        else -> ChtFormat.write(cheats)
+    }
+}
+
 /**
  * libretro .cht 格式：
  * ```

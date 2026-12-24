@@ -1,6 +1,6 @@
 # PocketEmu
 
-Android 用的 GB / GBC / GBA / NDS / 3DS 模擬器前端（GPLv3）。
+Android 用的 FC / SFC / GB / GBC / GBA / NDS / 3DS / GameCube / Wii / Switch 模擬器前端（GPLv3）。
 
 ### 其他平台
 
@@ -14,10 +14,16 @@ Mac 版內建 mGBA 與 melonDS DS，3DS 交給 macOS 版 Azahar；存檔資料�
 
 | 主機 | 核心 | 整合方式 |
 |---|---|---|
+| FC / NES | [FCEUmm](https://github.com/libretro/libretro-fceumm)（GPLv2+） | 內建（libretro，打包在 APK） |
+| SFC / SNES | [bsnes-mercury](https://github.com/libretro/bsnes-mercury)（GPLv3） | 內建（libretro，打包在 APK） |
 | GB / GBC / GBA | [mGBA](https://github.com/libretro/mgba)（MPL-2.0） | 內建（libretro，打包在 APK） |
 | NDS | [melonDS DS](https://github.com/JesseTG/melonds-ds)（GPLv3，內建開源 BIOS） | 內建（libretro，打包在 APK） |
 | 3DS | [Citra libretro](https://github.com/libretro/citra)（GPLv2+，OpenGL ES） | 內建（libretro，打包在 APK） |
 | 3DS（建議） | [Azahar](https://github.com/azahar-emu/azahar)（GPLv2+，Vulkan + Turnip） | 外部 App：App 內一鍵下載安裝，遊戲庫直接帶 ROM 開啟 |
+| GameCube / Wii | [Dolphin](https://github.com/libretro/dolphin)（GPLv2+） | 內建（libretro，OpenGL ES）；也可改用獨立版 Dolphin（Vulkan） |
+| Switch | [Eden](https://eden-emu.dev)（GPLv3+） | 外部 App：需自行從官方網站安裝，並自備金鑰與韌體。私人版本可內建，見「建置」 |
+
+SFC 不用 snes9x，因為它的授權限「非商業」，與 GPLv3 不相容。
 
 Azahar 沒有 Android 版 libretro 核心，而把它的原生程式碼整個嵌入等於重寫它的前端，
 所以 3DS 採雙軌：內建 citra 隨裝即玩，Azahar 負責效能。
@@ -66,8 +72,7 @@ release 簽章金鑰不放在 repo 裡：預設讀取 `~/.android/pocketemu-sign
 （`storeFile`、`storePassword`、`keyAlias`、`keyPassword`），也可用環境變數 `POCKETEMU_SIGNING` 指定。
 **之後的更新必須用同一把金鑰簽章**，否則無法覆蓋安裝（要先解除安裝，會清掉 App 內部資料）。
 
-```bash
-```
+0.5.0 起改用新的簽章金鑰：從 0.2.0 更新要先解除安裝。請先在「存檔」分頁確認存檔在自己選的資料夾，或先做 ZIP 備份。
 
 沒有 Android SDK 時，`settings.gradle.kts` 會自動略過 `:app`。
 
@@ -107,9 +112,37 @@ cheats/<系統>/   drivers/   backups/   3ds/（Azahar user dir）
 
 版面計算在 `core/layout/GameLayout.kt`（純 Kotlin，有單元測試）。
 
+## AYN Thor（雙螢幕掌機）最佳化
+
+| 情境 | 行為 |
+|---|---|
+| NDS / 3DS | 上畫面在上螢幕、下畫面在下螢幕並可直接觸控。原生層用同一個 GL context 畫兩次，不經過截圖複製 |
+| 其他內建主機 | 下螢幕是快速操作面板：選單、快速存讀檔、速度、專注模式、時間與電量 |
+| 實體按鍵 | 自動隱藏虛擬手把；L2 / R2 的按鍵與類比扳機訊號合併，不會重複觸發 |
+| 顯示 | 遊戲時固定橫向、切到 60Hz；清單改用左側導覽列 |
+| Wii | 下螢幕可滑動控制 Wii 遙控器指標 |
+
+其他有第二螢幕的裝置可在「手把」分頁手動開啟。
+
+## 封面、手把與專注模式
+
+- **封面**：依檔名 → 遊戲代碼 → CRC32 比對 [libretro-thumbnails](https://github.com/libretro-thumbnails)，縮圖存在本機；
+  沒有封面時用 NDS / 3DS 遊戲檔內嵌的圖示，也可以自選圖片。Switch 沒有線上封面
+- **手把**：每支手把各自記住按鍵設定，可指定遊戲選單、快轉、快速存讀檔、專注模式；藍牙配對使用系統畫面
+- **專注模式**：開啟勿擾（需授權）、第二螢幕面板全黑、返回鍵要連按兩次；離開遊戲就還原。內建 Eden 也適用（勿擾與下螢幕變黑）；另外安裝的模擬器不適用
+
+## GameCube / Wii（內建 Dolphin）
+
+- 內部解析度 1x～4x（預設 2x），在遊戲選單「其他」調整，下次開啟遊戲生效
+- Wii 控制器可選 Wii 遙控器 + 雙節棍、橫拿、直拿、傳統控制器。指標用右搖桿，或在 AYN Thor 下螢幕滑動
+- 記憶卡與 Wii 內部空間會鏡像到存檔資料夾的 `dolphin/`；重裝 App 後自動還原
+- 只支援 1P
+- **金手指**：自動搜尋會合併 Dolphin 隨附的代碼與 [WiiRD](https://codes.rc24.xyz)（Gecko），也能貼上 Action Replay / Gecko 代碼；存在 `cheats/gc|wii/*.ini`
+- **記憶體搜尋與鎖定**：GC 24 MB、Wii 另可搜尋 64 MB 的 MEM2；MEM1 的結果可存成 Action Replay 代碼
+
 ## 遊戲內功能
 
-- **即時存檔**：10 個槽（槽 0 = 離開時自動存檔，下次開啟會詢問是否繼續），附縮圖與時間；
+- **即時存檔**：手動 9 個槽、快速存檔專用槽，以及離開時的自動存檔（下次開啟會詢問是否繼續），附縮圖與時間；
   核心版本不同時會提示
 - **遊戲內存檔**：每 30 秒與切到背景時同步；`.bak1～.bak3` 是最近 3 次「開始遊玩前」的版本
 - **金手指**：遊戲內一鍵自動搜尋資料庫並套用（mGBA：GameShark/AR/CodeBreaker；melonDS DS：Action Replay）
@@ -124,6 +157,18 @@ cheats/<系統>/   drivers/   backups/   3ds/（Azahar user dir）
 python3 tools/make_test_gb.py test.gb     # MBC1+SRAM，主迴圈遞增 WRAM 0xC000 並寫入 SRAM
 python3 tools/make_test_nds.py test.nds   # ARM9 遞增 0x02100000；ARM7 開 VBlank 中斷（tools/nds/arm7.s）
 ```
+
+自動化實機測試（FC / SFC / GB / NDS / GC / Wii 核心、存檔、手把、雙螢幕、封面、專注模式）：
+
+```bash
+./gradlew :app:connectedDebugAndroidTest   # 結束後會移除 App
+```
+
+### 內建 Eden 的私人版本
+
+Eden 不放進這個 repo 與 Release。要自己編譯內建 Eden 的版本：把 Eden 的 Android App 改成函式庫發佈到本機 maven
+（`app.pocketemu.local:eden:local`），再於 `local.properties` 加上 `eden.maven=<路徑>`。沒有這一行就是一般版本，
+`-PnoEden` 可以暫時關閉。遊戲庫的「金手指」可匯入 Atmosphère 格式的代碼，再從 Eden 的遊戲選單開關。私人版本需要 Android 13 以上，Eden 在獨立的 `:eden` 行程執行。
 
 已驗證：SAF 選資料夾、遊戲庫掃描、mGBA / melonDS DS 啟動、遊戲內存檔每 30 秒同步到 SAF 資料夾、
 即時存檔（含縮圖、離開時自動存檔、重開詢問繼續）、記憶體搜尋與每幀鎖定、存成金手指（GB GameShark、
@@ -142,6 +187,7 @@ NDS Action Replay）、ZIP 完整備份與還原、直向／橫向切換不重�
 - 驅動推薦與 Turnip 下載適用於 Azahar；內建核心都走 OpenGL ES 系統驅動
 - NDS 的 R4 `usrcheat.dat`、CIA 檔的 Title ID 尚未支援
 - 虛擬手把的位置與大小還不能自訂
+- Switch 的更新檔與 DLC 不會列在遊戲庫（以檔名中的 Title ID 或 [UPD] / [DLC] 判斷），請在 Eden 裡安裝
 
 ## 法律注意事項
 

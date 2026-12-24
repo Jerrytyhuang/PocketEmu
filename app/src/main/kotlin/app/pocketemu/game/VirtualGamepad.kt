@@ -53,10 +53,11 @@ data class PadLayout(
 ) {
     companion object {
         fun forSystem(s: GameSystem) = when (s) {
-            GameSystem.GB, GameSystem.GBC -> PadLayout(hasXY = false, hasLR = false, hasZLZR = false, hasAnalog = false)
+            GameSystem.NES, GameSystem.GB, GameSystem.GBC -> PadLayout(hasXY = false, hasLR = false, hasZLZR = false, hasAnalog = false)
             GameSystem.GBA -> PadLayout(hasXY = false, hasLR = true, hasZLZR = false, hasAnalog = false)
-            GameSystem.NDS -> PadLayout(hasXY = true, hasLR = true, hasZLZR = false, hasAnalog = false)
-            GameSystem.N3DS -> PadLayout(hasXY = true, hasLR = true, hasZLZR = true, hasAnalog = true)
+            GameSystem.SNES, GameSystem.NDS -> PadLayout(hasXY = true, hasLR = true, hasZLZR = false, hasAnalog = false)
+            // 外部模擬器不會用到這裡，但 when 必須完整
+            GameSystem.N3DS, GameSystem.GC, GameSystem.WII, GameSystem.SWITCH -> PadLayout(hasXY = true, hasLR = true, hasZLZR = true, hasAnalog = true)
         }
     }
 }

@@ -77,6 +77,10 @@ public:
 
     void renderFrame();
 
+    // PocketEmu：第二螢幕。呼叫前 EGL 要先切到第二螢幕的 surface
+    VideoLayout& getSecondaryLayout() { return secondaryLayout; }
+    void renderSecondaryFrame();
+
     void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
 
     uintptr_t getCurrentFramebuffer() {
@@ -89,8 +93,9 @@ public:
 
 private:
     void updateProgram();
+    void drawFrame(VideoLayout& layout);
 
-    float getScreenDensity();
+    float getScreenDensity(VideoLayout& layout);
     float getTextureWidth();
     float getTextureHeight();
 
@@ -110,6 +115,7 @@ private:
     bool immersiveModeEnabled = false;
     ImmersiveMode immersiveMode;
     VideoLayout videoLayout;
+    VideoLayout secondaryLayout;
 
     Renderer* renderer;
 };

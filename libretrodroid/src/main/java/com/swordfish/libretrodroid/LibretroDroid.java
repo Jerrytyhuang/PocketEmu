@@ -129,6 +129,7 @@ public class LibretroDroid {
     public static native void setPaused(boolean paused);
     public static native long getMemorySize(int id);
     public static native byte[] readMemory(int id);
+    public static native byte[] peekMemory(int id, long offset, int size);
     public static native boolean writeMemory(int id, long offset, byte[] data);
     public static native void setMemoryPatches(int id, long[] offsets, byte[][] values);
 
@@ -141,6 +142,11 @@ public class LibretroDroid {
 
     public static native void onMotionEvent(int port, int motionSource, float xAxis, float yAxis);
     public static native void onTouchEvent(float xAxis, float yAxis);
+
+    // PocketEmu：雙螢幕（renderSecondary 只能在 GL 執行緒、EGL 已切到第二螢幕 surface 時呼叫）
+    public static native void onSecondaryTouchEvent(float xAxis, float yAxis);
+    public static native void renderSecondary(int width, int height);
+    public static native void setScreenCrops(float mx, float my, float mw, float mh, float sx, float sy, float sw, float sh);
 
     public static native void onKeyEvent(int port, int action, int keyCode);
 

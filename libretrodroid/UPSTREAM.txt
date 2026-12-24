@@ -1,1 +1,6 @@
 upstream: https://github.com/Swordfish90/LibretroDroid tag 0.14.0 (8835c3098514390a271e36983957f7bb5f40abf1); oboe b15f5e3; libretro-common b0c348e
+
+PocketEmu 另外新增：雙螢幕輸出（SecondaryScreen.kt、setScreenCrops / renderSecondary / onSecondaryTouchEvent、VideoLayout 的 sourceCrop）
+- glstateguard.h、video.cpp：前端繪製前後保存／還原 GL 狀態，讓 Dolphin 等會快取 GL 狀態的核心可以共用 context
+- environment.*、libretrodroid.*：SET_MEMORY_MAPS（id 0x1000+n）、peekMemory、每塊記憶體各自的每幀寫回
+- libretrodroid.cpp：核心更新率改變時重建 fpsSync 與音訊

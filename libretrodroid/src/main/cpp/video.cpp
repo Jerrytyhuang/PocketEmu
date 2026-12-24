@@ -26,6 +26,7 @@
 #include "log.h"
 
 #include "video.h"
+#include "glstateguard.h"
 #include "renderers/es3/framebufferrenderer.h"
 #include "renderers/es3/imagerendereres3.h"
 #include "renderers/es2/imagerendereres2.h"
@@ -140,7 +141,15 @@ void Video::updateProgram() {
 void Video::renderFrame() {
     if (skipDuplicateFrames && !isDirty) return;
     isDirty = false;
+    drawFrame(videoLayout);
+}
 
+void Video::renderSecondaryFrame() {
+    drawFrame(secondaryLayout);
+}
+
+void Video::drawFrame(VideoLayout& layout) {
+    GLStateGuard guard(renderer->rendersInVideoCallback());
     glDisable(GL_DEPTH_TEST);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -149,11 +158,11 @@ void Video::renderFrame() {
 
     if (immersiveModeEnabled) {
         immersiveMode.renderBackground(
-            videoLayout.getScreenWidth(),
-            videoLayout.getScreenHeight(),
-            videoLayout.getBackgroundVertices(),
-            videoLayout.getRelativeForegroundBounds(),
-            videoLayout.getFramebufferVertices().data(),
+            layout.getScreenWidth(),
+            layout.getScreenHeight(),
+            layout.getBackgroundVertices(),
+            layout.getRelativeForegroundBounds(),
+            layout.getFramebufferVertices().data(),
             renderer->getTexture()
         );
     }
@@ -169,17 +178,25 @@ void Video::renderFrame() {
         glViewport(
             0,
             0,
-            passData.width.value_or(videoLayout.getScreenWidth()),
-            passData.height.value_or(videoLayout.getScreenHeight())
+            passData.width.value_or(layout.getScreenWidth()),
+            passData.height.value_or(layout.getScreenHeight())
         );
 
         glUseProgram(shader.gProgram);
 
-        auto vertices = isLastPass ? videoLayout.getForegroundVertices() : videoLayout.getFramebufferVertices();
+        auto vertices = isLastPass ? layout.getForegroundVertices() : layout.getFramebufferVertices();
         glVertexAttribPointer(shader.gvPositionHandle, 2, GL_FLOAT, GL_FALSE, 0, vertices.data());
         glEnableVertexAttribArray(shader.gvPositionHandle);
 
-        auto coordinates = videoLayout.getTextureCoordinates();
+        auto coordinates = isLastPass ? layout.getCroppedTextureCoordinates() : layout.getTextureCoordinates();
+        // PocketEmu：核心送來的畫面可能比緩衝區小，只有左下角的 lastFrameSize 是有效內容
+        auto contentScale = renderer->getContentScale();
+        if (shadersChain.size() == 1) {
+            for (size_t c = 0; c < coordinates.size(); c += 2) {
+                coordinates[c] *= contentScale.first;
+                coordinates[c + 1] *= contentScale.second;
+            }
+        }
         glVertexAttribPointer(shader.gvCoordinateHandle, 2, GL_FLOAT, GL_FALSE, 0, coordinates.data());
         glEnableVertexAttribArray(shader.gvCoordinateHandle);
 
@@ -195,7 +212,7 @@ void Video::renderFrame() {
 
         glUniform2f(shader.gTextureSizeHandle, getTextureWidth(), getTextureHeight());
 
-        glUniform1f(shader.gScreenDensityHandle, getScreenDensity());
+        glUniform1f(shader.gScreenDensityHandle, getScreenDensity(layout));
 
         glDrawArrays(GL_TRIANGLES, 0, 6);
 
@@ -213,8 +230,8 @@ void Video::renderFrame() {
     }
 }
 
-float Video::getScreenDensity() {
-    return std::min(videoLayout.getScreenWidth() / getTextureWidth(), videoLayout.getScreenHeight() / getTextureHeight());
+float Video::getScreenDensity(VideoLayout& layout) {
+    return std::min(layout.getScreenWidth() / getTextureWidth(), layout.getScreenHeight() / getTextureHeight());
 }
 
 float Video::getTextureWidth() {
@@ -227,6 +244,7 @@ float Video::getTextureHeight() {
 
 void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
     if (data != nullptr) {
+        GLStateGuard guard(renderer->rendersInVideoCallback());
         renderer->onNewFrame(data, width, height, pitch);
         isDirty = true;
     }
@@ -246,11 +264,13 @@ void Video::updateViewportAlignment(unsigned int viewportAlignment) {
 
 void Video::updateRendererSize(unsigned int width, unsigned int height) {
     LOGD("Updating renderer size: %d x %d", width, height);
+    GLStateGuard guard(renderer->rendersInVideoCallback());
     renderer->updateRenderedResolution(width, height);
 }
 
 void Video::updateRotation(float rotation) {
     videoLayout.updateRotation(rotation);
+    secondaryLayout.updateRotation(rotation);
 }
 
 Video::Video(
@@ -268,7 +288,8 @@ Video::Video(
     skipDuplicateFrames(skipDuplicateFrames),
     immersiveModeEnabled(immersiveModeEnabled),
     immersiveMode(immersiveModeConfig),
-    videoLayout(bottomLeftOrigin, rotation, viewportRect, viewportAlignment) {
+    videoLayout(bottomLeftOrigin, rotation, viewportRect, viewportAlignment),
+    secondaryLayout(bottomLeftOrigin, rotation, Rect(0.0F, 0.0F, 1.0F, 1.0F), V_ALIGN_CENTER) {
 
     printGLString("Version", GL_VERSION);
     printGLString("Vendor", GL_VENDOR);
@@ -314,6 +335,7 @@ void Video::initializeRenderer(RenderingOptions renderingOptions) {
 
 void Video::updateAspectRatio(float aspectRatio) {
     videoLayout.updateAspectRatio(aspectRatio);
+    secondaryLayout.updateAspectRatio(aspectRatio);
 }
 
 } //namespace libretrodroid
